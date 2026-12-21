@@ -108,13 +108,15 @@ final class AskController {
         let host = NSHostingView(rootView: view)
         let size = host.fittingSize
         let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
-        let p = ShotPanel(contentRect: NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height - s.safeAreaInsets.top - 50,
+        let p = ShotPanel(contentRect: NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height - s.safeAreaInsets.top - 46 - 10,   // adanın alt kenarının hemen altı
                                               width: size.width, height: size.height),
                           styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = .floating
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // adanın (statusBar) üstünde
         p.contentView = host
         p.onEsc = { [weak self] in self?.close() }
         panel = p
+        NotificationCenter.default.post(name: .adaCloseClip, object: nil)   // açık ada paneli Sor'u örtmesin
+        Log.w("Sor paneli: \(p.frame) seviye=\(p.level.rawValue)")
         p.orderFrontRegardless(); p.makeKey()
     }
 
