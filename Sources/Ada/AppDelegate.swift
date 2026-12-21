@@ -5,7 +5,19 @@ import Combine
 
 final class AdaPanel: NSPanel { override var canBecomeKey: Bool { true } }
 /// Panel aktif değilken ilk tıklama da düğmeye ulaşsın (aksi halde Sor/dişli ilk tıkta yutulur).
-final class FirstMouseHost<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
+final class FirstMouseHost<V: View>: NSHostingView<V> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Ada şeridindeki tıklamalar SwiftUI hareketine bırakılmaz: çerçeve haritasından doğrudan dağıtılır (animasyon/yeniden çizim yarışı yok).
+    var onStripDown: ((NSPoint) -> Bool)?
+    private var swallowed = false
+    override func mouseDown(with e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        if onStripDown?(p) == true { swallowed = true; return }
+        swallowed = false; super.mouseDown(with: e)
+    }
+    override func mouseUp(with e: NSEvent) { if swallowed { swallowed = false; return }; super.mouseUp(with: e) }
+    override func mouseDragged(with e: NSEvent) { if swallowed { return }; super.mouseDragged(with: e) }
+}
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -123,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
+                Log.w("hitMap: \(s.state.hitMap.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key):\(Int($0.value.minX))-\(Int($0.value.maxX))" }.joined(separator: " "))")
                 Log.w("strip=\(s.state.stripFrame) gear=\(s.state.gearFrame) info=\(s.state.infoFrame) panelX=\(s.panel.frame.minX)")
                 Log.w("info icon x=\(s.infoRect()?.minX ?? -1)...\(s.infoRect()?.maxX ?? -1) hotkeys shot=\(s.hotkey.key) sel=\(s.selHotkey.key) clipRunning=\(s.state.clip.running) bridge=\(s.bridge.running) lang=\(Lang.isTR ? "tr" : "en")")
                 Log.w("frames iconsW=\(Geo.iconsW(s.notch, s.state.iconCount, stats: s.state.statsCount, big: true)) clipW=\(Geo.clipW) icons=\(s.state.iconCount) stats=\(s.state.statsCount) padL=padR=16 mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
@@ -242,7 +255,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.ignoresMouseEvents = true   // yalnızca görünen alanın üstündeyken tıklama alır
-        panel.contentView = FirstMouseHost(rootView: AdaView(state: state, notch: notch))
+        let host = FirstMouseHost(rootView: AdaView(state: state, notch: notch))
+        host.onStripDown = { [weak self] p in self?.stripDown(p, flipped: host.isFlipped) ?? false }
+        panel.contentView = host
+        panel.acceptsMouseMovedEvents = true   // fare panelin üstündeyken de hareketler yerel izleyiciye gelsin (hover/tıklama maskesi güncel kalsın)
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in   // sürükle-bırak için ada alanı tıklama alsın
             MainActor.assumeIsolated { self?.mouseMoved() }
         }
@@ -306,6 +322,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return NSRect(x: pf.minX + f.minX - 4, y: pf.maxY - f.maxY - 6, width: f.width + 8, height: f.height + 12)
         }
         return NSRect(x: right - 22, y: s.frame.maxY - notch.height - 46, width: 22, height: 46)
+    }
+
+    /// Şerit bölgesindeki (çentik altı, 46 pt) tıklamayı en yakın öğeye dağıtır. true = tüketildi.
+    func stripDown(_ raw: NSPoint, flipped: Bool) -> Bool {
+        let h = panel.frame.height
+        let p = flipped ? raw : NSPoint(x: raw.x, y: h - raw.y)   // sol üst başlangıçlı
+        let top = notch.height, bottom = notch.height + (state.mode == .line ? 8 : 46)
+        guard p.y >= top - 2, p.y <= bottom else {
+            Log.w("tıklama şerit dışı p=\(Int(p.x)),\(Int(p.y)) mode=\(state.mode) clip=\(state.clipOpen)"); return false
+        }
+        // Çerçeveleri yatayda yarım boşluk (6 pt) genişlet: ikonlar arası ölü bölge kalmasın; x'e göre en yakını seç.
+        let cands = state.hitMap.filter { p.x >= $0.value.minX - 6 && p.x <= $0.value.maxX + 6 }
+        let id = cands.min { abs($0.value.midX - p.x) < abs($1.value.midX - p.x) }?.key
+        Log.w("tıklama p=\(Int(p.x)),\(Int(p.y)) mode=\(state.mode) hov=\(state.hovering) ign=\(panel.ignoresMouseEvents) → \(id ?? "boşluk") [\(state.hitMap.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key):\(Int($0.value.minX))-\(Int($0.value.maxX))" }.joined(separator: " "))]")
+        if let id { state.tap(id) }
+        return true
     }
 
     func applyPrefs() {

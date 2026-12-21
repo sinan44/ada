@@ -81,43 +81,43 @@ struct AdaView: View {
                 HStack(spacing: 12 * sc) {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
                     if state.shows(.ai) { aiSlot(size: ic, theme: theme)
-                        .onTapGesture { Log.w("tık: Yapay zekâ"); state.openAI() } }
+                        .hit("Yapay zekâ", state) }
                     if state.shows(.clip) { modIcon(.clipboard, size: ic, theme: theme, dim: false)
-                        .onTapGesture { Log.w("tık: Pano"); state.togglePanel(.clip) } }
+                        .hit("Pano", state) }
                     if state.shows(.ask) { Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Sor"); state.onAsk?() } }
+                        .hit("Sor", state) }
                     if state.shows(.folder) { Image(systemName: "folder.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Klasör"); state.togglePanel(.shortcuts) } }
+                        .hit("Klasör", state) }
                     if state.shows(.tools) { Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[2]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Araçlar"); state.togglePanel(.tools) } }
+                        .hit("Araçlar", state) }
                     if state.shows(.templates) { Image(systemName: "text.quote").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Şablonlar"); state.togglePanel(.templates) } }
+                        .hit("Şablonlar", state) }
                     if state.shows(.shelf) { Image(systemName: "tray.full.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Raf"); state.togglePanel(.shelf) } }
+                        .hit("Raf", state) }
                     if state.shows(.magic) { Image(systemName: "wand.and.stars").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Sihirli araç"); state.togglePanel(.magic) } }
+                        .hit("Sihirli araç", state) }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { m in
                         Group {
                             if m == .timer { TimerRing(p: state.pomodoro, size: ic, color: theme.colors[2]) }
                             else { modIcon(m, size: ic, theme: theme, dim: false) }
-                        }.onTapGesture { Log.w("tık: \(m.label)"); state.openModule(m) }
+                        }.hit("mod:\(m.rawValue)", state)
                     }
                     StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram), mono: theme.mono)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
+                        .hit("Kaynak", state)
                 }
                 .frame(height: 34)
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.stripFrame = $0 }
@@ -131,12 +131,12 @@ struct AdaView: View {
                             .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.gearFrame = $0 }
-                            .onTapGesture { Log.w("tık: Ayarlar"); NotificationCenter.default.post(name: .adaOpenSettings, object: nil) }
+                            .hit("Ayarlar", state)
                         Image(systemName: "info.circle").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(state.infoHover ? 1 : 0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.infoFrame = $0 }
-                            .onTapGesture { Log.w("tık: Bilgi"); NotificationCenter.default.post(name: .adaOpenHelp, object: nil) }
+                            .hit("Bilgi", state)
                     }.padding(.trailing, 14).frame(height: 34)
                 }
             }
@@ -282,5 +282,13 @@ struct RequestPill: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.colors[0].opacity(0.6), lineWidth: 1))
+    }
+}
+
+extension View {
+    /// Tıklama alanı: görünür çerçeve AppState.hitMap'e yazılır; tıklamayı AppKit tarafı (FirstMouseHost) dağıtır.
+    func hit(_ id: String, _ s: AppState) -> some View {
+        onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { s.hitMap[id] = $0 }
+            .onDisappear { s.hitMap[id] = nil }
     }
 }

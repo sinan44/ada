@@ -201,6 +201,26 @@ final class AppState: ObservableObject {
 
     @Published var infoHover = false
     var stripFrame: CGRect = .zero, gearFrame: CGRect = .zero
+    /// Ada şeridindeki her tıklanabilir öğenin pencere içi çerçevesi (sol üst köşe başlangıçlı).
+    var hitMap: [String: CGRect] = [:]
+    func tap(_ id: String) {
+        Log.w("tık: \(id)")
+        switch id {
+        case "Yapay zekâ": openAI()
+        case "Pano": togglePanel(.clip)
+        case "Sor": onAsk?()
+        case "Klasör": togglePanel(.shortcuts)
+        case "Araçlar": togglePanel(.tools)
+        case "Şablonlar": togglePanel(.templates)
+        case "Raf": togglePanel(.shelf)
+        case "Sihirli araç": togglePanel(.magic)
+        case "Kaynak": togglePanel(.procs)
+        case "Ayarlar": NotificationCenter.default.post(name: .adaOpenSettings, object: nil)
+        case "Bilgi": NotificationCenter.default.post(name: .adaOpenHelp, object: nil)
+        default:
+            if id.hasPrefix("mod:"), let m = Module(rawValue: String(id.dropFirst(4))) { openModule(m) }
+        }
+    }
     var infoFrame: CGRect = .zero   // bilgi ikonunun pencere içi gerçek çerçevesi (AdaView ölçer)
     var animType: String { UserDefaults.standard.string(forKey: "notify.animType") ?? "grow" }
     func notify(force: Bool = false) {
