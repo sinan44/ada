@@ -26,11 +26,11 @@ Native Swift/SwiftUI · boşta ~20–40 MB RAM · <b>her şey bu Mac'te kalır</
 
 Hiçbiri zorunlu değil: her özellik Ayarlar'dan açılıp kapatılır. Beş tema (Aurora, Gün batımı, Okyanus, Orman, Klasik), Türkçe/İngilizce arayüz.
 
-| Pano | Sor | Ekran görüntüsü |
+| Pano | Sor | Araçlar |
 |:-:|:-:|:-:|
-| <img src="docs/img/pano.png" width="250" alt="Pano"> | <img src="docs/img/sor.png" width="250" alt="Sor"> | <img src="docs/img/ekran.gif" width="250" alt="Ekran görüntüsü"> |
-| **Kısayollar** | **Bildirimler** | **Sihirli araç** |
-| <img src="docs/img/kisayol.png" width="250" alt="Kısayollar"> | <img src="docs/img/bildirim.gif" width="250" alt="Bildirimler"> | <img src="docs/img/sihirli.png" width="250" alt="Sihirli araç"> |
+| <img src="docs/img/pano.png" width="250" alt="Pano"> | <img src="docs/img/sor.png" width="250" alt="Sor"> | <img src="docs/img/araclar.png" width="250" alt="Araçlar"> |
+| **Bildirimler** | **Sihirli araç** | |
+| <img src="docs/img/bildirim.gif" width="250" alt="Bildirimler"> | <img src="docs/img/sihirli.png" width="250" alt="Sihirli araç"> | |
 
 ## Kurulum
 1. [Releases](https://github.com/sinan44/ada/releases/latest) sayfasından `Ada-1.0.1.dmg` dosyasını indir, aç, **Ada**'yı **Uygulamalar**'a sürükle.
