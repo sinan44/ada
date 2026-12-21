@@ -69,7 +69,8 @@ struct AdaView: View {
             ZStack(alignment: .top) {
                 HStack(spacing: 12 * sc) {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
-                    modIcon(.claude, size: ic, theme: theme, dim: !state.active.contains(.claude))
+                    aiSlot(size: ic, theme: theme)
+                        .onTapGesture { Log.w("tık: Yapay zekâ"); state.openAI() }
                     modIcon(.clipboard, size: ic, theme: theme, dim: false)
                         .onTapGesture { Log.w("tık: Pano"); state.clipOpen.toggle() }
                     Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
@@ -92,6 +93,9 @@ Menu {
                             Picker("Açılış: \(state.shotTarget.name)", selection: $state.shotOpen) {
                                 Text("Masaüstü uygulaması").tag("app"); Text("Tarayıcı (Chrome)").tag("web")
                             }
+                            Divider()
+                            Button("Claude Code bağlantısını kur") { let r = HookInstaller.install(); state.toast(r.hasPrefix("!") ? String(r.dropFirst()) : r) }
+                            Button("Claude Code bağlantısını kaldır") { state.toast(HookInstaller.install(remove: true)) }
                             Divider()
                             Button("Ada'dan çık") { NSApp.terminate(nil) }
                         } label: {
@@ -122,7 +126,12 @@ Menu {
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: m == .line ? 6 : 16, bottomTrailingRadius: m == .line ? 6 : 16))
         }
         .overlay(alignment: .top) {
-            if let t = state.toastText {
+            if let r = state.requests.first {
+                RequestPill(r: r, more: state.requests.count - 1, theme: theme,
+                            onAnswer: { state.answer(r, allow: $0) })
+                    .padding(.top, notch.height + 46 + 6)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            } else if let t = state.toastText {
                 Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Color.black, in: Capsule())
@@ -139,6 +148,21 @@ Menu {
 }
 
 extension AdaView {
+    /// İlk yuva: açık olan yapay zekâ uygulamasının gerçek logosu (yoksa soluk Claude).
+    @ViewBuilder
+    func aiSlot(size: CGFloat, theme: Theme) -> some View {
+        if let a = state.aiApp, let url = a.bundleURL {
+            let img = Self.icon(url)
+            Image(nsImage: img).resizable().scaledToFit().frame(width: size * 0.9, height: size * 0.9).frame(width: size, height: size).contentShape(Rectangle())
+        } else {
+            modIcon(.claude, size: size, theme: theme, dim: true)
+        }
+    }
+    @MainActor static var iconCache: [URL: NSImage] = [:]
+    @MainActor static func icon(_ u: URL) -> NSImage {
+        if let i = iconCache[u] { return i }
+        let i = NSWorkspace.shared.icon(forFile: u.path); i.size = NSSize(width: 24, height: 24); iconCache[u] = i; return i
+    }
     @ViewBuilder
     func modIcon(_ mod: Module, size: CGFloat, theme: Theme, dim: Bool) -> some View {
         Group {
@@ -171,3 +195,31 @@ struct CompactLabel: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 2) { c.icon; c.title } }
 }
 
+
+/// İzin isteği hapı: adanın altında, sabit boyut (tıklama alanı AppDelegate'te aynı ölçüyle).
+struct RequestPill: View {
+    let r: AIRequest, more: Int, theme: Theme
+    let onAnswer: (Bool) -> Void
+    static let size = CGSize(width: 340, height: 96)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("\(r.tool) · izin isteği\(r.title.isEmpty ? "" : ": " + r.title)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if more > 0 { Text("+\(more)").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
+            }
+            Text(r.detail.isEmpty ? " " : r.detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Button { onAnswer(false) } label: { Text("Reddet").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered).tint(.gray)
+                Button { onAnswer(true) } label: { Text("İzin ver").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).tint(theme.colors[1])
+            }.controlSize(.small)
+        }
+        .foregroundStyle(.white).padding(12)
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.colors[0].opacity(0.6), lineWidth: 1))
+    }
+}

@@ -42,6 +42,25 @@ enum Module: String, CaseIterable {
     }
 }
 
+/// Adanın altında bekleyen izin isteği (İzin ver / Reddet).
+struct AIRequest: Identifiable {
+    let id = UUID()
+    let tool: String, title: String, detail: String
+    let box: DecisionBox
+}
+
+/// Sohbet / yapay zekâ uygulamaları: bilinen paket kimlikleri veya ad eşleşmesi.
+enum AIApps {
+    static let ids: Set<String> = ["com.anthropic.claudefordesktop", "com.openai.chat", "com.openai.codex", "com.google.GeminiMacOS", "com.deepseek.chat", "ai.x.grok"]
+    static let names = ["claude", "chatgpt", "gemini", "deepseek", "grok"]
+    static func matches(_ a: NSRunningApplication) -> Bool {
+        guard a.activationPolicy == .regular else { return false }
+        if let id = a.bundleIdentifier, ids.contains(id) { return true }
+        let n = (a.localizedName ?? "").lowercased()
+        return !n.contains("duet") && names.contains(where: { n == $0 || n.hasPrefix($0 + " ") })
+    }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var hovering = false
@@ -72,6 +91,49 @@ final class AppState: ObservableObject {
         clipFlashTask?.cancel()
         clipFlashTask = Task { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled { self.active.remove(.clipboard) } }
     }
+
+    // Yapay zekâ yuvası: açık olan (birden fazlaysa en son etkin) uygulamanın logosu.
+    @Published var aiApp: NSRunningApplication?
+    private var aiLast: [pid_t: Date] = [:]
+    func refreshAI() {
+        let run = NSWorkspace.shared.runningApplications.filter { AIApps.matches($0) }
+        aiApp = run.max { (aiLast[$0.processIdentifier] ?? .distantPast) < (aiLast[$1.processIdentifier] ?? .distantPast) }
+        if aiApp != nil { active.insert(.claude) } else { active.remove(.claude) }
+    }
+    func aiActivated(_ a: NSRunningApplication) { if AIApps.matches(a) { aiLast[a.processIdentifier] = Date() }; refreshAI() }
+    func openAI() {
+        if let a = aiApp { a.activate(options: [.activateAllWindows]) }
+        else if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") { NSWorkspace.shared.openApplication(at: u, configuration: .init()) }
+        else { toast("Yapay zekâ uygulaması bulunamadı") }
+    }
+
+    // Araç bildirimleri (Claude Code vb.)
+    @Published var requests: [AIRequest] = []
+    private var starts: [String: Date] = [:]
+    func handle(_ m: BridgeMsg) {
+        let key = m.tool + m.session
+        switch m.event {
+        case "start": starts[key] = Date()
+        case "done":
+            let long = starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false
+            starts[key] = nil
+            toast("\(m.tool): iş bitti")
+            if long { notify(); NSSound(named: "Glass")?.play() }
+        case "waiting": toast("\(m.tool) seni bekliyor"); notify(); NSSound(named: "Tink")?.play()
+        default: toast(m.message.isEmpty ? m.tool : "\(m.tool): \(m.message)")
+        }
+    }
+    func addRequest(_ m: BridgeMsg, _ box: DecisionBox) {
+        clipOpen = false
+        Log.w("izin isteği: \(m.tool) \(m.title) \(m.message)"); requests.append(AIRequest(tool: m.tool, title: m.title, detail: m.message, box: box))
+        notify(); NSSound(named: "Tink")?.play()
+    }
+    func answer(_ r: AIRequest, allow: Bool) {   // yalnızca kullanıcı tıklamasıyla
+        r.box.set(allow ? "allow" : "deny")
+        requests.removeAll { $0.id == r.id }
+        toast(allow ? "İzin verildi" : "Reddedildi")
+    }
+    func dropRequest(_ box: DecisionBox) { Log.w("izin isteği iptal (istemci kapandı)"); requests.removeAll { $0.box === box } }
 
     @Published var toastText: String?
     private var toastTask: Task<Void, Never>?

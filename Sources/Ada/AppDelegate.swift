@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var cancellables = Set<AnyCancellable>()
     lazy var shot = ShotController(clip: state.clip)
     lazy var ask = AskController(clip: state.clip)
+    let bridge = BridgeServer()
     let hotkey = HotKeyMonitor()
     let selHotkey = HotKeyMonitor(rightCmd: true)
     lazy var sel = SelectionController(clip: state.clip)
@@ -38,15 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.clip.onNew = { [weak self] in self?.state.clipFlash() }
         state.clip.start()
         state.startStats()
-        let claudeID = "com.anthropic.claudefordesktop"
-        func syncClaude() { if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == claudeID }) { state.active.insert(.claude) } else { state.active.remove(.claude) } }
-        syncClaude()
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { n in
-                let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
-                if id == claudeID { MainActor.assumeIsolated { syncClaude() } }
+        state.refreshAI()
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+                let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                MainActor.assumeIsolated { if name == NSWorkspace.didActivateApplicationNotification, let a { self?.state.aiActivated(a) } else if let a, AIApps.matches(a) || name == NSWorkspace.didTerminateApplicationNotification { self?.state.refreshAI() } }
             }
         }
+        bridge.onEvent = { [weak self] in self?.state.handle($0) }
+        bridge.onPermission = { [weak self] m, box in self?.state.addRequest(m, box) }
+        bridge.onPermissionGone = { [weak self] box in self?.state.dropRequest(box) }
+        bridge.start()
         state.$clipOpen.dropFirst().sink { [weak self] open in
             guard let self else { return }
             if open { self.reposition(); self.panel.makeKey() }
@@ -58,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { if self?.state.clipOpen == true, self?.mouseInside() == false { self?.state.clipOpen = false } }
         }
+        state.$requests.sink { [weak self] _ in DispatchQueue.main.async { self?.panel.ignoresMouseEvents = !(self?.mouseInside() ?? false) } }.store(in: &cancellables)
         registerLogin()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -146,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = screen(); measureNotch(s)
         let open = state.clipOpen
         let w = open ? Geo.clipW + 40 : notch.width + 240
-        let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 100
+        let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 160
         panel.setFrame(NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - h, width: w, height: h), display: true)
         (panel.contentView as? NSHostingView<AdaView>)?.rootView = AdaView(state: state, notch: notch)
     }
@@ -156,6 +160,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Fare gerçekten görünen adanın (çentik + gövde) içinde mi?
     func mouseInside() -> Bool {
+        if islandInside() { return true }
+        guard !state.requests.isEmpty else { return false }
+        let s = screen(), p = NSEvent.mouseLocation
+        let dx = abs(p.x - s.frame.midX), dy = s.frame.maxY - p.y, top = notch.height + 46 + 6
+        return dx <= RequestPill.size.width / 2 && dy >= top && dy <= top + RequestPill.size.height
+    }
+    func islandInside() -> Bool {
         let s = screen(), p = NSEvent.mouseLocation
         let dx = abs(p.x - s.frame.midX), dy = s.frame.maxY - p.y
         guard dy >= 0 else { return false }
@@ -170,14 +181,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func mouseMoved() {
-        let inside = mouseInside()
-        panel.ignoresMouseEvents = !inside
+        let inside = islandInside()
+        panel.ignoresMouseEvents = !mouseInside()
         if inside {
             leaveTask?.cancel(); leaveTask = nil
             if !state.hovering, enterTask == nil {
                 enterTask = Task { @MainActor in   // kısa bekleme: yanlışlıkla açılmasın
                     try? await Task.sleep(for: .milliseconds(150))
-                    if !Task.isCancelled, self.mouseInside() { self.state.hovering = true }
+                    if !Task.isCancelled, self.islandInside() { self.state.hovering = true }
                     self.enterTask = nil
                 }
             }
@@ -186,7 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if state.hovering, leaveTask == nil {
                 leaveTask = Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(250))
-                    if !Task.isCancelled, !self.mouseInside() { self.state.hovering = false; self.panel.ignoresMouseEvents = true }
+                    if !Task.isCancelled, !self.islandInside() { self.state.hovering = false; self.panel.ignoresMouseEvents = !self.mouseInside() }
                     self.leaveTask = nil
                 }
             }
