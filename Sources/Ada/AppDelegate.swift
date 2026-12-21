@@ -4,6 +4,8 @@ import ServiceManagement
 import Combine
 
 final class AdaPanel: NSPanel { override var canBecomeKey: Bool { true } }
+/// Panel aktif değilken ilk tıklama da düğmeye ulaşsın (aksi halde Sor/dişli ilk tıkta yutulur).
+final class FirstMouseHost<V: View>: NSHostingView<V> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -129,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.ignoresMouseEvents = true   // yalnızca görünen alanın üstündeyken tıklama alır
-        panel.contentView = NSHostingView(rootView: AdaView(state: state, notch: notch))
+        panel.contentView = FirstMouseHost(rootView: AdaView(state: state, notch: notch))
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseMoved() }
         }

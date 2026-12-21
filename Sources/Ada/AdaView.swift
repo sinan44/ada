@@ -71,11 +71,11 @@ struct AdaView: View {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
                     modIcon(.claude, size: ic, theme: theme, dim: !state.active.contains(.claude))
                     modIcon(.clipboard, size: ic, theme: theme, dim: false)
-                        .onTapGesture { state.clipOpen.toggle() }
-                    Button { state.onAsk?() } label: {
-                        Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
-                            .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
-                    }.buttonStyle(.plain)
+                        .onTapGesture { Log.w("tık: Pano"); state.clipOpen.toggle() }
+                    Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
+                        .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Sor"); state.onAsk?() }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, sc: sc)
