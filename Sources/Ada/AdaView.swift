@@ -154,7 +154,7 @@ Menu {
 
 extension AdaView {
     @ViewBuilder var panelContent: some View {
-        if state.panelKind == .shortcuts { ShortcutsPanel(store: state.shortcuts) } else { ClipView(store: state.clip) }
+        if state.panelKind == .shortcuts { ShortcutsPanel(store: state.shortcuts) } else { ClipView(store: state.clip, accel: state.accel) }
     }
     /// İlk yuva: açık olan yapay zekâ uygulamasının gerçek logosu (yoksa soluk Claude).
     @ViewBuilder

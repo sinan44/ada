@@ -161,14 +161,18 @@ final class ClipStore: ObservableObject {
         capture(pb)
     }
 
-    private func excludedSource() -> (Bool, String) {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return (false, "") }
+    /// Hariç tutulan uygulama mı (şifre yöneticisi, bankacılık)? Pano ve kısaltma izleyici ortak kullanır.
+    static func isExcluded(_ app: NSRunningApplication?) -> Bool {
+        guard let app else { return false }
         let id = app.bundleIdentifier ?? ""
-        let name = app.localizedName ?? ""
-        let low = (id + " " + name).lowercased()
-        let hit = ClipStore.excludedBundles.contains(id) || low.contains("bank") || low.contains("banka")
+        let low = (id + " " + (app.localizedName ?? "")).lowercased()
+        return ClipStore.excludedBundles.contains(id) || low.contains("bank") || low.contains("banka")
             || low.contains("password") || low.contains("parola") || low.contains("şifre")
-        return (hit, name)
+    }
+
+    private func excludedSource() -> (Bool, String) {
+        let app = NSWorkspace.shared.frontmostApplication
+        return (ClipStore.isExcluded(app), app?.localizedName ?? "")
     }
 
     private func capture(_ pb: NSPasteboard) {

@@ -68,6 +68,7 @@ final class AppState: ObservableObject {
     @Published var clipOpen = false
     var onAsk: (() -> Void)?
     let clip = ClipStore()
+    lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
     enum PanelKind { case clip, shortcuts }
     @Published var panelKind: PanelKind = .clip

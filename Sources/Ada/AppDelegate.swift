@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let hotkey = HotKeyMonitor()
     let selHotkey = HotKeyMonitor(rightCmd: true)
     lazy var sel = SelectionController(clip: state.clip)
+    lazy var accelCtl = AccelController(store: state.accel)
 
     func applicationDidFinishLaunching(_ n: Notification) {
         setupPanel()
@@ -37,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         selHotkey.onTrigger = { [weak self] in self?.sel.begin() }
         selHotkey.start()
         if !AXIsProcessTrusted() { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+        state.accel.onToast = { [weak self] in self?.state.toast($0) }
+        accelCtl.onDone = { [weak self] in self?.state.toast($0) }
+        accelCtl.start()
         state.clip.onNew = { [weak self] in self?.state.clipFlash() }
         state.clip.start()
         state.startStats()
