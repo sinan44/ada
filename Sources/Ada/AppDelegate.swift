@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let bridge = BridgeServer()
     let hotkey = HotKeyMonitor(key: DKey.load(DKey.shotKey, .ctrl))
     let selHotkey = HotKeyMonitor(key: DKey.load(DKey.selKey, .cmdR))
-    let settingsHost = WindowHost(), helpHost = WindowHost()
+    let settingsHost = WindowHost(), helpHost = WindowHost(), setupHost = WindowHost()
     var tipPanel: TipPanel?
     lazy var sel = SelectionController(clip: state.clip)
     lazy var accelCtl = AccelController(store: state.accel)
@@ -69,7 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey.onTrigger = { [weak self] in self?.shot.begin() }
         sel.onDone = { [weak self] in self?.state.toast($0) }
         selHotkey.onTrigger = { [weak self] in self?.sel.begin() }
-        if !AXIsProcessTrusted() { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+        // İzinler artık kurulum sihirbazında sırayla istenir (ilk açılış); sonradan Ayarlar › Genel'den açılır.
+        if !PrefStore.shared.bool("setup.done", false) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.showSetup() } }
         state.accel.onToast = { [weak self] in self?.state.toast($0) }
         accelCtl.onDone = { [weak self] in self?.state.toast($0) }
         accelCtl.start()
@@ -92,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NotificationCenter.default.addObserver(forName: .adaOpenSettings, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showSettings() }
+        }
+        NotificationCenter.default.addObserver(forName: .adaOpenSetup, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showSetup() }
         }
         NotificationCenter.default.addObserver(forName: .adaOpenHelp, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showHelp() }
@@ -177,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         dn.addObserver(forName: .init("ada.debug.snap"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
-                let w = ((n.object as? String) == "help" ? self?.helpHost.window : (n.object as? String) == "island" ? self?.panel : self?.settingsHost.window), v = w?.contentView
+                let w = ((n.object as? String) == "setup" ? self?.setupHost.window : (n.object as? String) == "help" ? self?.helpHost.window : (n.object as? String) == "island" ? self?.panel : self?.settingsHost.window), v = w?.contentView
                 if (n.object as? String) == "island", let r = self?.infoRect(), let f = self?.panel.frame { Log.w("info frame (SwiftUI)=\(self?.state.infoFrame ?? .zero) rect panel-içi x=\(r.minX - f.minX)..\(r.maxX - f.minX) panelW=\(f.width)") }
                 v?.needsLayout = true; v?.layoutSubtreeIfNeeded(); v?.displayIfNeeded()
                 guard let v, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { Log.w("snap: pencere yok"); return }
@@ -185,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/Ada/snap.png"))
                 Log.w("snap yazıldı \(v.bounds)")
             }
+        }
+        dn.addObserver(forName: .init("ada.debug.setup"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if (n.object as? String) == "reset" { PrefStore.shared.set("setup.done", false) } else { self?.showSetup() } }
         }
         dn.addObserver(forName: .init("ada.debug.help"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { if (n.object as? String) == "close" { self?.helpHost.close() } else { self?.showHelp() } }
@@ -382,6 +389,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showSettings() {
         settingsHost.show(title: L("Ada Ayarları", "Ada Settings"), size: NSSize(width: 820, height: 600), min: NSSize(width: 760, height: 500)) { SettingsView(state: state) }
+    }
+    func showSetup() {
+        setupHost.show(title: L("Ada Kurulum", "Ada Setup"), size: NSSize(width: 600, height: 480), min: NSSize(width: 560, height: 440)) {
+            SetupView(state: state) { [weak self] in PrefStore.shared.set("setup.done", true); self?.setupHost.close() }
+        }
     }
     func showHelp() {
         helpHost.show(title: L("Ada Yardım", "Ada Help"), size: NSSize(width: 640, height: 640), min: NSSize(width: 560, height: 480)) { HelpView() }

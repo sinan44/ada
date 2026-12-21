@@ -226,8 +226,9 @@ private struct GeneralTab: View {
                         "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
                 permRow(L("Ekran Kaydı (ekran görüntüsü)", "Screen Recording (screenshots)"), scr,
                         "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-                Hint(L("Mikrofon ve Konuşma Tanıma izni, sesli dikteyi ilk kullandığında sorulur. Ada yalnızca gerekenleri ister.",
-                       "Microphone and Speech Recognition are requested on first use of dictation. Ada asks only for what it needs."))
+                Hint(L("Mikrofon ve Konuşma Tanıma izinlerini kurulum sihirbazından verebilirsin. Ada yalnızca gerekenleri ister.",
+                       "You can grant Microphone and Speech Recognition from the setup wizard. Ada asks only for what it needs."))
+                Button(L("Kurulum sihirbazını aç…", "Open setup wizard…")) { NotificationCenter.default.post(name: .adaOpenSetup, object: nil) }
                 Button(L("Durumu yenile", "Refresh status")) { ax = AXIsProcessTrusted(); scr = CGPreflightScreenCaptureAccess() }
             }
             Section(L("Yardım", "Help")) {
