@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.clip.onNew = { [weak self] in self?.state.clipFlash() }
         state.clip.start()
         state.startStats()
+        state.startModules()
         state.refreshAI()
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didActivateApplicationNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
@@ -67,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { if self?.state.clipOpen == true, self?.mouseInside() == false { self?.state.clipOpen = false } }
         }
         state.$requests.sink { [weak self] _ in DispatchQueue.main.async { self?.panel.ignoresMouseEvents = !(self?.mouseInside() ?? false) } }.store(in: &cancellables)
+        state.$hogAlert.sink { [weak self] _ in DispatchQueue.main.async { self?.panel.ignoresMouseEvents = !(self?.mouseInside() ?? false) } }.store(in: &cancellables)
         registerLogin()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -126,6 +128,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.tools"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { self?.state.panelKind = .tools; self?.state.clipOpen = (n.object as? String) != "close" }
         }
+        dn.addObserver(forName: .init("ada.debug.hog"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state.showHog(HogAlert(key: "cpu:test", text: "Test uzun süredir işlemciyi yoruyor", detail: "deneme")) }
+        }
+        dn.addObserver(forName: .init("ada.debug.music"), object: nil, queue: .main) { [weak self] n in
+            let p = ((n.object as? String) ?? "Playing|Deneme Şarkı|Sanatçı").components(separatedBy: "|")
+            MainActor.assumeIsolated { self?.state.music.update(.music, p[0], p.count > 1 ? p[1] : "", p.count > 2 ? p[2] : "") }
+        }
+        dn.addObserver(forName: .init("ada.debug.pomo"), object: nil, queue: .main) { _ in
+            NotificationCenter.default.post(name: .adaStartPomodoro, object: nil)
+        }
+        dn.addObserver(forName: .init("ada.debug.panel"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let s = self else { return }
+                let m = (n.object as? String) ?? ""
+                let k: [String: AppState.PanelKind] = ["music": .music, "calendar": .calendar, "timer": .timer, "shelf": .shelf, "downloads": .downloads, "procs": .procs]
+                if let k = k[m] { s.state.panelKind = k; s.state.clipOpen = true } else { s.state.clipOpen = false }
+            }
+        }
+        dn.addObserver(forName: .init("ada.debug.shelf"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if let p = n.object as? String { self?.state.shelf.add([URL(fileURLWithPath: p)]) } }
+        }
         dn.addObserver(forName: .init("ada.debug.clear"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.state.active = [] }
         }
@@ -180,10 +203,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Fare gerçekten görünen adanın (çentik + gövde) içinde mi?
     func mouseInside() -> Bool {
         if islandInside() { return true }
-        guard !state.requests.isEmpty else { return false }
+        let size: CGSize
+        if !state.requests.isEmpty { size = RequestPill.size } else if state.hogAlert != nil { size = HogPill.size } else { return false }
         let s = screen(), p = NSEvent.mouseLocation
         let dx = abs(p.x - s.frame.midX), dy = s.frame.maxY - p.y, top = notch.height + 46 + 6
-        return dx <= RequestPill.size.width / 2 && dy >= top && dy <= top + RequestPill.size.height
+        return dx <= size.width / 2 && dy >= top && dy <= top + size.height
     }
     func islandInside() -> Bool {
         let s = screen(), p = NSEvent.mouseLocation

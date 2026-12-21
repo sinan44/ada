@@ -468,6 +468,15 @@ struct AccelView: View {
             }
             row("Kısaltmalar", store.expandOn ? "\(store.snippets.count) açık" : "kapalı", "text.cursor", .snippets)
             row("Notlar", "\(store.notes.count)", "note.text", .notes)
+            Button { NotificationCenter.default.post(name: .adaStartPomodoro, object: nil) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "timer").frame(width: 22).foregroundStyle(.secondary)
+                    Text("Pomodoro başlat").font(.system(size: 12))
+                    Spacer()
+                    Text("25 dk odak").font(.system(size: 11)).foregroundStyle(.secondary)
+                }.padding(.horizontal, 10).padding(.vertical, 9)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+            }.buttonStyle(.plain)
             Spacer(minLength: 0)
             Toggle(isOn: $store.hotkeysOn) {
                 Text("Kısayol tuşları: ⌃⌥V düz yapıştır · ⌃⌥N not").font(.system(size: 10)).foregroundStyle(.secondary)

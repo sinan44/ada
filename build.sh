@@ -19,6 +19,10 @@ cat > $APP/Contents/Info.plist <<P
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ada, sesli dikte için mikrofonu yalnızca sen bastığında kullanır.</string>
+<key>NSAppleEventsUsageDescription</key><string>Ada, müzik düğmeleri (oynat, duraklat, sonraki) için Müzik ve Spotify'ı yalnızca sen basınca denetler.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Ada, sıradaki toplantını adada göstermek için takvimini yalnızca okur.</string>
+<key>NSCalendarsUsageDescription</key><string>Ada, sıradaki toplantını adada göstermek için takvimini yalnızca okur.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Ada, son 1 saatte inen dosyaları listelemek için İndirilenler klasörüne yalnızca bakar.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Sesli dikte cihaz üstünde yazıya çevrilir.</string>
 </dict></plist>
 P

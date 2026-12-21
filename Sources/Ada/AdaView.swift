@@ -30,6 +30,9 @@ extension Module {
         case .music: return c[1]
         case .clipboard: return c[2]
         case .downloads: return c[1].opacity(0.85)
+        case .calendar: return c[0]
+        case .timer: return c[2]
+        case .shelf: return c[1]
         }
     }
 }
@@ -90,8 +93,15 @@ struct AdaView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Şablonlar"); state.togglePanel(.templates) } }
                     // Sadece aktifken: müzik, indirilenler
-                    ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
+                    ForEach(state.extras, id: \.self) { m in
+                        Group {
+                            if m == .timer { TimerRing(p: state.pomodoro, size: ic, color: theme.colors[2]) }
+                            else { modIcon(m, size: ic, theme: theme, dim: false) }
+                        }.onTapGesture { Log.w("tık: \(m.label)"); state.openModule(m) }
+                    }
                     StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram))
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
                     if big {   // genişleme dişliye yer açar
 Menu {
                             Toggle("Sabit açık", isOn: $state.pinned)
@@ -100,6 +110,14 @@ Menu {
                             }
                             Picker("Tema", selection: $state.theme) {
                                 ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
+                            }
+                            Menu("Kaynak uyarısı eşikleri") {
+                                Picker("Bir uygulama işlemcinin", selection: $state.alertCPU) {
+                                    ForEach([15, 25, 30, 40, 60], id: \.self) { Text("%\($0)'inden fazlasını kullanırsa").tag($0) }
+                                }
+                                Picker("Bir uygulama RAM'in", selection: $state.alertRAM) {
+                                    ForEach([15, 25, 35, 50], id: \.self) { Text("%\($0)'inden fazlasını kullanırsa").tag($0) }
+                                }
                             }
                             Divider()
                             Picker("Ekran görüntüsü hedefi", selection: $state.shotTarget) {
@@ -146,6 +164,10 @@ Menu {
                             onAnswer: { state.answer(r, allow: $0) })
                     .padding(.top, notch.height + 46 + 6)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            } else if let a = state.hogAlert {
+                HogPill(a: a, theme: theme, onAck: { state.ackHog(a) })
+                    .padding(.top, notch.height + 46 + 6)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             } else if let t = state.toastText {
                 Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 5)
@@ -156,7 +178,11 @@ Menu {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onDrop(of: ["public.file-url"], isTargeted: nil) { state.shortcuts.drop($0) }
+        .onDrop(of: ["public.file-url"], isTargeted: nil) { p in
+            // Kısayol paneli açıkken (ya da raf kapalıyken) kısayol ekler; aksi halde dosya rafına park eder.
+            (state.clipOpen && state.panelKind == .shortcuts) || !state.shows(.shelf) ? state.shortcuts.drop(p) : state.shelf.drop(p)
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.hogAlert)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.toastText)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: m)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: state.clipOpen)
@@ -170,6 +196,12 @@ extension AdaView {
         case .tools: AccelView(store: state.accel)
         case .templates: TemplatesPanel(store: state.clip)
         case .clip: ClipView(store: state.clip)
+        case .music: MusicPanel(store: state.music)
+        case .calendar: CalendarPanel(store: state.calendar)
+        case .timer: TimerPanel(p: state.pomodoro)
+        case .shelf: ShelfPanel(store: state.shelf)
+        case .downloads: DownloadsPanel(store: state.downloads)
+        case .procs: ProcsPanel(store: state.procs)
         }
     }
     /// İlk yuva: açık olan yapay zekâ uygulamasının gerçek logosu (yoksa soluk Claude).

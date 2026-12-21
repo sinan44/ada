@@ -3,6 +3,7 @@ import SwiftUI
 import AppKit
 
 extension Module {
+    @MainActor static var musicBundle = "com.apple.Music"
     /// Kurulu uygulamanın gerçek ikonu (çalışma anında); yoksa nil → SF Symbol.
     @MainActor static var iconCache: [Module: NSImage] = [:]
     @MainActor var appIcon: NSImage? {
@@ -11,9 +12,10 @@ extension Module {
         var path: String?
         switch self {
         case .claude: path = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop")?.path
-        case .music: path = ws.urlForApplication(withBundleIdentifier: "com.apple.Music")?.path
+        case .music: path = ws.urlForApplication(withBundleIdentifier: Module.musicBundle)?.path
         case .downloads: path = NSHomeDirectory() + "/Downloads"
-        case .clipboard: path = nil
+        case .calendar: path = ws.urlForApplication(withBundleIdentifier: "com.apple.iCal")?.path
+        case .clipboard, .timer, .shelf: path = nil
         }
         guard let p = path, FileManager.default.fileExists(atPath: p) else { return nil }
         let img = ws.icon(forFile: p); img.size = NSSize(width: 24, height: 24)
@@ -23,13 +25,16 @@ extension Module {
 }
 
 enum Module: String, CaseIterable {
-    case claude, music, clipboard, downloads
+    case claude, music, clipboard, downloads, calendar, timer, shelf
     var symbol: String {
         switch self {
         case .claude: "sparkle"
         case .music: "music.note"
         case .clipboard: "doc.on.clipboard"
         case .downloads: "arrow.down.circle"
+        case .calendar: "calendar"
+        case .timer: "timer"
+        case .shelf: "tray.full.fill"
         }
     }
     var label: String {
@@ -38,6 +43,9 @@ enum Module: String, CaseIterable {
         case .music: "Müzik"
         case .clipboard: "Pano"
         case .downloads: "İndirilenler"
+        case .calendar: "Takvim"
+        case .timer: "Pomodoro"
+        case .shelf: "Dosya rafı"
         }
     }
 }
@@ -64,26 +72,38 @@ enum AIApps {
 /// Adadaki ikonlar; her biri ayarlardan açılıp kapatılır (UserDefaults "island.show.<ad>", varsayılan açık).
 enum Slot: String, CaseIterable {
     case ai, clip, ask, folder, tools, templates, cpu, ram
+    // Modüller: yalnızca aktifken görünür (müzik çalıyor, toplantı yakın, sayaç çalışıyor, raf dolu...).
+    case music, calendar, timer, shelf, downloads, alert
     var title: String {
         switch self {
         case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: "Sor"; case .folder: "Klasör"
         case .tools: "Araçlar"; case .templates: "Şablonlar"; case .cpu: "CPU %"; case .ram: "RAM %"
+        case .music: "Müzik (çalarken)"; case .calendar: "Takvim: sıradaki toplantı"; case .timer: "Pomodoro (çalışırken)"
+        case .shelf: "Dosya rafı (doluyken)"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
         }
     }
     var isStat: Bool { self == .cpu || self == .ram }
+    var isModule: Bool { [.music, .calendar, .timer, .shelf, .downloads, .alert].contains(self) }
+    /// İzin gerektirenler varsayılan kapalı: kullanıcı açınca izin istenir.
+    var defaultOn: Bool { self != .calendar && self != .downloads }
+    var module: Module? {
+        switch self { case .music: .music; case .calendar: .calendar; case .timer: .timer; case .shelf: .shelf; case .downloads: .downloads; default: nil }
+    }
 }
 
 @MainActor
 final class AppState: ObservableObject {
     @Published var hovering = false
     @Published var shown: [String: Bool] = Dictionary(uniqueKeysWithValues: Slot.allCases.map {
-        ($0.rawValue, (UserDefaults.standard.object(forKey: "island.show." + $0.rawValue) as? Bool) ?? true) })
-    func shows(_ s: Slot) -> Bool { shown[s.rawValue] ?? true }
+        ($0.rawValue, (UserDefaults.standard.object(forKey: "island.show." + $0.rawValue) as? Bool) ?? $0.defaultOn) })
+    func shows(_ s: Slot) -> Bool { shown[s.rawValue] ?? s.defaultOn }
     func slotBinding(_ s: Slot) -> Binding<Bool> {
-        Binding(get: { self.shows(s) }, set: { self.shown[s.rawValue] = $0; UserDefaults.standard.set($0, forKey: "island.show." + s.rawValue) })
+        Binding(get: { self.shows(s) }, set: {
+            self.shown[s.rawValue] = $0; UserDefaults.standard.set($0, forKey: "island.show." + s.rawValue); self.slotChanged(s)
+        })
     }
     /// Görünen ikon sayısı (istatistikler hariç; müzik/indirilenler dahil) ve istatistik sayısı.
-    var iconCount: Int { Slot.allCases.filter { !$0.isStat && shows($0) }.count + extras.count }
+    var iconCount: Int { Slot.allCases.filter { !$0.isStat && !$0.isModule && shows($0) }.count + extras.count }
     var statsCount: Int { Slot.allCases.filter { $0.isStat && shows($0) }.count }
     @Published var notifying = false
     @Published var clipOpen = false
@@ -91,7 +111,7 @@ final class AppState: ObservableObject {
     let clip = ClipStore()
     lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
-    enum PanelKind { case clip, shortcuts, tools, templates }
+    enum PanelKind { case clip, shortcuts, tools, templates, music, calendar, timer, shelf, downloads, procs }
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {
@@ -187,7 +207,83 @@ final class AppState: ObservableObject {
 
     var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
-    var extras: [Module] { [.music, .downloads].filter { active.contains($0) } }
+    var extras: [Module] {
+        [.music, .calendar, .timer, .shelf, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }
+    }
+    func openModule(_ m: Module) {
+        switch m {
+        case .music: togglePanel(.music); case .calendar: togglePanel(.calendar); case .timer: togglePanel(.timer)
+        case .shelf: togglePanel(.shelf); case .downloads: togglePanel(.downloads)
+        case .claude: openAI(); case .clipboard: togglePanel(.clip)
+        }
+    }
+
+    // MARK: Görev 9 modülleri
+    let music = MusicStore()
+    let calendar = CalendarStore()
+    let pomodoro = PomodoroStore()
+    let shelf = ShelfStore()
+    let downloads = DownloadsStore()
+    let procs = ProcStore()
+    lazy var watch = ResourceWatch(stats: stats)
+    @Published var hogAlert: HogAlert?
+    @Published var alertCPU: Int = { let v = UserDefaults.standard.integer(forKey: "alert.cpu"); return v > 0 ? v : 30 }() {
+        didSet { UserDefaults.standard.set(alertCPU, forKey: "alert.cpu") }
+    }
+    @Published var alertRAM: Int = { let v = UserDefaults.standard.integer(forKey: "alert.ram"); return v > 0 ? v : 25 }() {
+        didSet { UserDefaults.standard.set(alertRAM, forKey: "alert.ram") }
+    }
+
+    private func setActive(_ m: Module, _ on: Bool) { if on { active.insert(m) } else { active.remove(m) } }
+
+    func startModules() {
+        music.onVisible = { [weak self] in self?.setActive(.music, $0) }
+        music.onToast = { [weak self] in self?.toast($0) }
+        music.start()
+        calendar.onActive = { [weak self] in self?.setActive(.calendar, $0) }
+        calendar.onToast = { [weak self] in self?.toast($0) }
+        if shows(.calendar) { calendar.enable(prompt: false) }
+        pomodoro.watched = { [weak self] in (self?.hovering ?? false) || (self?.clipOpen ?? false) }
+        pomodoro.onActive = { [weak self] in self?.setActive(.timer, $0) }
+        pomodoro.onFinish = { [weak self] p in
+            guard let s = self else { return }
+            s.toast(p == .work ? "Pomodoro bitti, mola başladı" : "Mola bitti")
+            s.notify(); s.playSound("Glass")
+        }
+        shelf.onChange = { [weak self] in self?.setActive(.shelf, $0) }
+        shelf.onToast = { [weak self] in self?.toast($0) }
+        downloads.onActive = { [weak self] in self?.setActive(.downloads, $0) }
+        if shows(.downloads) { downloads.start() }
+        watch.enabled = { [weak self] in self?.shows(.alert) ?? false }
+        watch.cpuTh = { [weak self] in self?.alertCPU ?? 30 }
+        watch.ramTh = { [weak self] in self?.alertRAM ?? 25 }
+        watch.showing = { [weak self] in self?.hogAlert != nil }
+        watch.onShow = { [weak self] in self?.showHog($0) }
+        watch.start()
+        NotificationCenter.default.addObserver(forName: .adaStartPomodoro, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let s = self else { return }
+                guard s.shows(.timer) else { s.toast("Pomodoro ayarlardan kapalı"); return }
+                if s.pomodoro.phase == .idle { s.pomodoro.startWork() }
+                s.panelKind = .timer; s.clipOpen = true
+            }
+        }
+    }
+
+    func slotChanged(_ s: Slot) {
+        switch s {
+        case .calendar: if shows(.calendar) { calendar.enable(prompt: true) } else { calendar.disable() }
+        case .downloads: if shows(.downloads) { downloads.start() } else { downloads.stop() }
+        default: break
+        }
+    }
+
+    func showHog(_ a: HogAlert) {
+        Log.w("kaynak uyarısı: \(a.text) (\(a.detail))")
+        hogAlert = a; notify(); playSound("Tink")
+        Task { try? await Task.sleep(for: .seconds(7)); if self.hogAlert?.id == a.id { self.hogAlert = nil; self.watch.hidden(a.key) } }
+    }
+    func ackHog(_ a: HogAlert) { watch.silence(a.key); hogAlert = nil; toast("Tamam, bu oturumda söylemem") }
 
     let stats = SysStats()
     private var statsTask: Task<Void, Never>?
