@@ -50,7 +50,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, stats: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, n = CGFloat(count)
-        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 68 : 0))
+        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 2 * 76 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, stats: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipWidth(notch, count, stats: stats), height: 46) }
@@ -118,8 +118,14 @@ struct AdaView: View {
                     StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram), mono: theme.mono)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
-                    if big {   // genişleme dişliye yer açar
-Image(systemName: "gearshape.fill").font(.system(size: 14))
+                }
+                .frame(height: 34)
+            }
+            // Dişli + bilgi: ikon şeridinin dışında, sağ kenarda; şerit iki yana eşit boşlukla ortalı kalır → hover'da ikonlar yana kaymaz.
+            .overlay(alignment: .trailing) {
+                if big {
+                    HStack(spacing: 12) {
+                        Image(systemName: "gearshape.fill").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                             .onTapGesture { Log.w("tık: Ayarlar"); NotificationCenter.default.post(name: .adaOpenSettings, object: nil) }
@@ -128,10 +134,8 @@ Image(systemName: "gearshape.fill").font(.system(size: 14))
                             .contentShape(Rectangle())
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.infoFrame = $0 }
                             .onTapGesture { Log.w("tık: Bilgi"); NotificationCenter.default.post(name: .adaOpenHelp, object: nil) }
-                        
-                    }
+                    }.padding(.trailing, 14).frame(height: 34)
                 }
-                .frame(height: 34)
             }
             .frame(width: sz.width, height: sz.height, alignment: .center)
             if state.clipOpen && big {
