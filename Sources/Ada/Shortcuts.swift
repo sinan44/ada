@@ -90,7 +90,7 @@ final class ShortcutStore: ObservableObject {
             if let u = try? URL(resolvingBookmarkData: b, options: [.withSecurityScope, .withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale),
                FileManager.default.fileExists(atPath: u.path) {
                 if u.path != s.path || stale {
-                    s.path = u.path; s.name = u.lastPathComponent
+                    s.path = u.path; s.name = Self.displayName(u)
                     if stale, let nb = try? u.bookmarkData(options: .withSecurityScope) { s.bookmark = nb }
                     items[i] = s; save()
                 }
@@ -110,11 +110,22 @@ final class ShortcutStore: ObservableObject {
             if items.contains(where: { $0.path == p }) { dup += 1; continue }
             let b = try? u.bookmarkData(options: .withSecurityScope)
             if b == nil { Log.w("yer imi oluşmadı: \(p)") }
-            items.append(Shortcut(name: u.lastPathComponent, path: p, bookmark: b)); added += 1
+            items.append(Shortcut(name: Self.displayName(u), path: p, bookmark: b)); added += 1
             Log.w("kısayol eklendi: \(p) → \(ShortcutSource.detect(p).title)")
         }
         if added > 0 { save() }
         onToast?(added > 0 ? "\(added) kısayol eklendi" : (dup > 0 ? "Zaten ekli" : "Eklenemedi"))
+    }
+
+    /// Bulut kök klasörlerine anlamlı ad (ör. "GoogleDrive-a@b.com" → "Google Drive · a@b.com").
+    static func displayName(_ u: URL) -> String {
+        let p = u.path, n = u.lastPathComponent
+        if p == NSHomeDirectory() + "/Library/Mobile Documents/com~apple~CloudDocs" { return "iCloud Drive" }
+        if u.deletingLastPathComponent().path == NSHomeDirectory() + "/Library/CloudStorage" {
+            let src = ShortcutSource.detect(p), acc = n.split(separator: "-", maxSplits: 1).dropFirst().first.map(String.init)
+            return acc.map { "\(src.title) · \($0)" } ?? src.title
+        }
+        return n
     }
 
     func open(_ s: Shortcut) {

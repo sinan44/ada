@@ -111,6 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.ask"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.ask.show() }
         }
+        dn.addObserver(forName: .init("ada.debug.shortcut"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let s = self else { return }
+                if let p = n.object as? String, !p.isEmpty { s.state.shortcuts.add([URL(fileURLWithPath: p)]) }
+                s.state.clip.requestedTab = .shortcuts; s.state.clipOpen = true
+                for (g, l) in s.state.shortcuts.groups() { Log.w("grup \(g.title) logo=\(g.logo != nil): \(l.map { $0.name })") }
+            }
+        }
         dn.addObserver(forName: .init("ada.debug.clear"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.state.active = [] }
         }
