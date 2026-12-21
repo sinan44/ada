@@ -456,16 +456,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "circle.dotted", accessibilityDescription: "Ada")
         let menu = NSMenu()
-        let pin = NSMenuItem(title: "Sabit açık", action: #selector(togglePin(_:)), keyEquivalent: "")
+        let pin = NSMenuItem(title: L("Sabit açık", "Always expanded"), action: #selector(togglePin(_:)), keyEquivalent: "")
         pin.target = self; pin.state = state.pinned ? .on : .off; menu.addItem(pin)
-        let themeItem = NSMenuItem(title: "Tema", action: nil, keyEquivalent: "")
+        let themeItem = NSMenuItem(title: L("Tema", "Theme"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
         for t in Theme.allCases {
             let i = NSMenuItem(title: t.name, action: #selector(pickTheme(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = t.rawValue; sub.addItem(i)
         }
         themeItem.submenu = sub; menu.addItem(themeItem); menu.addItem(.separator())
-        menu.addItem(withTitle: "Ada'dan çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Ada'dan çık", "Quit Ada"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 

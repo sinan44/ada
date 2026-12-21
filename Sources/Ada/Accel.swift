@@ -13,10 +13,10 @@ enum Transform: CaseIterable {
     case upper, lower, title, tidy, oneLine, jsonPretty, jsonMin, urlEnc, urlDec
     var title: String {
         switch self {
-        case .upper: "BÜYÜK HARF"; case .lower: "küçük harf"; case .title: "Baş Harfler Büyük"
-        case .tidy: "Boşlukları temizle"; case .oneLine: "Tek satıra indir"
-        case .jsonPretty: "JSON düzenle"; case .jsonMin: "JSON sıkıştır"
-        case .urlEnc: "URL kodla"; case .urlDec: "URL çöz"
+        case .upper: L("BÜYÜK HARF", "UPPERCASE"); case .lower: L("küçük harf", "lowercase"); case .title: L("Baş Harfler Büyük", "Title Case")
+        case .tidy: L("Boşlukları temizle", "Trim extra spaces"); case .oneLine: L("Tek satıra indir", "Join into one line")
+        case .jsonPretty: L("JSON düzenle", "Format JSON"); case .jsonMin: L("JSON sıkıştır", "Minify JSON")
+        case .urlEnc: "URL kodla"; case .urlDec: L("URL çöz", "URL decode")
         }
     }
     var icon: String {
@@ -28,7 +28,7 @@ enum Transform: CaseIterable {
         }
     }
     func apply(_ s: String) throws -> String {
-        let tr = Locale(identifier: "tr_TR")
+        let tr = Locale(identifier: Lang.isTR ? "tr_TR" : "en_US")
         switch self {
         case .upper: return s.uppercased(with: tr)
         case .lower: return s.lowercased(with: tr)
@@ -44,16 +44,16 @@ enum Transform: CaseIterable {
             return s.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }.joined(separator: " ")
         case .jsonPretty, .jsonMin:
-            guard let d = s.data(using: .utf8) else { throw AccelError("Metin okunamadı") }
+            guard let d = s.data(using: .utf8) else { throw AccelError(L("Metin okunamadı", "Could not read the text")) }
             let o: Any
             do { o = try JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed]) }
-            catch { throw AccelError("Geçerli JSON değil") }
+            catch { throw AccelError(L("Geçerli JSON değil", "Not valid JSON")) }
             let opts: JSONSerialization.WritingOptions = self == .jsonPretty ? [.prettyPrinted, .sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes] : [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]
-            guard let r = try? JSONSerialization.data(withJSONObject: o, options: opts) else { throw AccelError("JSON yazılamadı") }
+            guard let r = try? JSONSerialization.data(withJSONObject: o, options: opts) else { throw AccelError(L("JSON yazılamadı", "Could not write JSON")) }
             return String(decoding: r, as: UTF8.self)
         case .urlEnc: return s.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? s
         case .urlDec:
-            guard let r = s.removingPercentEncoding else { throw AccelError("Geçerli URL kodu değil") }
+            guard let r = s.removingPercentEncoding else { throw AccelError(L("Geçerli URL kodu değil", "Not a valid URL-encoded string")) }
             return r
         }
     }
@@ -86,7 +86,7 @@ final class AccelStore: ObservableObject {
         db?.run("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, text TEXT, created REAL)")
         if let db, db.rows("SELECT id FROM snippets LIMIT 1", [], { _ in 1 }).isEmpty {
             db.run("INSERT INTO snippets(trig,body) VALUES(?,?)", [";mail", "ornek@eposta.com"])
-            db.run("INSERT INTO snippets(trig,body) VALUES(?,?)", [";imza", "İyi çalışmalar,\nAd Soyad"])
+            db.run("INSERT INTO snippets(trig,body) VALUES(?,?)", [";imza", L("İyi çalışmalar,\nAd Soyad", "Best regards,\nFirst Last")])
             db.run("INSERT INTO snippets(trig,body) VALUES(?,?)", [";tarih", "{tarih}"])
         }
         reload()
@@ -103,12 +103,12 @@ final class AccelStore: ObservableObject {
     func saveSnippet(id: Int64?, trigger: String, body: String) -> String? {
         var t = trigger.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.hasPrefix(";") { t = ";" + t }
-        guard t.count >= 3 else { return "Kısaltma en az 2 karakter olmalı (örn. ;mail)" }
-        guard !t.contains(where: \.isWhitespace) else { return "Kısaltmada boşluk olamaz" }
-        guard !body.isEmpty else { return "Genişleyecek metin boş" }
+        guard t.count >= 3 else { return L("Kısaltma en az 2 karakter olmalı (örn. ;mail)", "Abbreviation needs at least 2 characters (e.g. ;mail)") }
+        guard !t.contains(where: \.isWhitespace) else { return L("Kısaltmada boşluk olamaz", "Abbreviations cannot contain spaces") }
+        guard !body.isEmpty else { return L("Genişleyecek metin boş", "The expanded text is empty") }
         for s in snippets where s.id != id {
-            if s.trigger == t { return "\(t) zaten var" }
-            if s.trigger.hasPrefix(t) || t.hasPrefix(s.trigger) { return "\(t), \(s.trigger) ile çakışıyor (biri ötekinin başı)" }
+            if s.trigger == t { return L("\(t) zaten var", "\(t) already exists") }
+            if s.trigger.hasPrefix(t) || t.hasPrefix(s.trigger) { return L("\(t), \(s.trigger) ile çakışıyor (biri ötekinin başı)", "\(t) conflicts with \(s.trigger) (one is the start of the other)") }
         }
         if let id { db?.run("UPDATE snippets SET trig=?,body=? WHERE id=?", [t, body, id]) }
         else { db?.run("INSERT INTO snippets(trig,body) VALUES(?,?)", [t, body]) }
@@ -124,13 +124,13 @@ final class AccelStore: ObservableObject {
     func removeNote(_ n: QuickNote) { db?.run("DELETE FROM notes WHERE id=?", [n.id]); reload() }
 
     func transformClipboard(_ t: Transform) {
-        guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { onToast?("Panoda metin yok"); return }
+        guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { onToast?(L("Panoda metin yok", "No text on the clipboard")); return }
         do {
             let r = try t.apply(s)
             let pb = NSPasteboard.general; pb.clearContents(); pb.setString(r, forType: .string)
             clip.syncChangeCount()
-            onToast?("\(t.title): panoya yazıldı")
-        } catch let e as AccelError { onToast?(e.msg) } catch { onToast?("Dönüştürülemedi") }
+            onToast?(L("\(t.title): panoya yazıldı", "\(t.title): written to the clipboard"))
+        } catch let e as AccelError { onToast?(e.msg) } catch { onToast?(L("Dönüştürülemedi", "Could not convert")) }
     }
 }
 
@@ -223,7 +223,7 @@ final class Expander {
         buf = ""
         // Güvenlik: şifre alanı (güvenli giriş) ve hariç tutulan uygulamalarda asla genişletme.
         if IsSecureEventInputEnabled() || ClipStore.isExcluded(front) || Self.focusIsSecure() { return }
-        guard AXIsProcessTrusted() else { store.onToast?("Kısaltma için Erişilebilirlik izni gerekli"); return }
+        guard AXIsProcessTrusted() else { store.onToast?(L("Kısaltma için Erişilebilirlik izni gerekli", "Abbreviations need the Accessibility permission")); return }
         expand(s)
     }
 
@@ -237,7 +237,7 @@ final class Expander {
     }
 
     static func resolve(_ body: String) -> String {
-        let d = DateFormatter(); d.locale = Locale(identifier: "tr_TR")
+        let d = DateFormatter(); d.locale = Locale(identifier: Lang.isTR ? "tr_TR" : "en_US")
         d.dateFormat = "d MMMM yyyy"; let date = d.string(from: Date())
         d.dateFormat = "HH:mm"; let time = d.string(from: Date())
         return body.replacingOccurrences(of: "{tarih}", with: date).replacingOccurrences(of: "{saat}", with: time)
@@ -324,8 +324,8 @@ final class AccelController {
     }
 
     func plainPaste() {
-        guard AXIsProcessTrusted() else { onDone?("Düz yapıştırma için Erişilebilirlik izni gerekli"); return }
-        guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { onDone?("Panoda metin yok"); return }
+        guard AXIsProcessTrusted() else { onDone?(L("Düz yapıştırma için Erişilebilirlik izni gerekli", "Plain paste needs the Accessibility permission")); return }
+        guard let s = NSPasteboard.general.string(forType: .string), !s.isEmpty else { onDone?(L("Panoda metin yok", "No text on the clipboard")); return }
         Task { await Paster.waitModifiersUp(); await Paster.paste(s, clip: store.clip) }
     }
 
@@ -335,7 +335,7 @@ final class AccelController {
         closeNote()
         NotificationCenter.default.post(name: .adaCloseClip, object: nil)
         let host = NSHostingView(rootView: NoteView(onSave: { [weak self] t in
-            self?.store.addNote(t); self?.closeNote(); self?.onDone?("Not kaydedildi")
+            self?.store.addNote(t); self?.closeNote(); self?.onDone?(L("Not kaydedildi", "Note saved"))
         }, onClose: { [weak self] in self?.closeNote() }))
         let size = host.fittingSize
         let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
@@ -365,7 +365,7 @@ struct NoteView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Hızlı not").font(.system(size: 12, weight: .semibold))
+                Text(L("Hızlı not", "Quick note")).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button(action: onClose) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
@@ -373,13 +373,13 @@ struct NoteView: View {
                 TextEditor(text: $text).font(.system(size: 12)).scrollContentBackground(.hidden).focused($focus)
                     .padding(4).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                 if text.isEmpty {
-                    Text("Notunu yaz…").font(.system(size: 12)).foregroundStyle(.secondary).padding(9).allowsHitTesting(false)
+                    Text(L("Notunu yaz…", "Write your note…")).font(.system(size: 12)).foregroundStyle(.secondary).padding(9).allowsHitTesting(false)
                 }
             }.frame(height: 110)
             HStack {
-                Text("Yerelde saklanır · Pano ▸ Araçlar ▸ Notlar").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(L("Yerelde saklanır · Pano ▸ Araçlar ▸ Notlar", "Stored locally · Clipboard ▸ Tools ▸ Notes")).font(.system(size: 10)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Kaydet") { onSave(text) }.keyboardShortcut(.return, modifiers: .command)
+                Button(L("Kaydet", "Save")) { onSave(text) }.keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -423,13 +423,13 @@ struct AccelView: View {
             if page != .home {
                 Button { page = .home; adding = false; reset() } label: { Image(systemName: "chevron.left") }.buttonStyle(.plain)
             }
-            Text(page == .home ? "Araçlar" : page == .transform ? "Dönüştür" : page == .snippets ? "Kısaltmalar" : "Notlar")
+            Text(page == .home ? L("Araçlar", "Tools") : page == .transform ? L("Dönüştür", "Convert") : page == .snippets ? L("Kısaltmalar", "Abbreviations") : L("Notlar", "Notes"))
                 .font(.system(size: 13, weight: .semibold))
             Spacer()
             if page == .snippets {
                 Button { adding.toggle(); if !adding { reset() } } label: {
                     Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 16))
-                }.buttonStyle(.plain).help("Yeni kısaltma")
+                }.buttonStyle(.plain).help(L("Yeni kısaltma", "New abbreviation"))
             }
         }.frame(height: 22)
     }
@@ -460,21 +460,21 @@ struct AccelView: View {
     var home: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                big("Düz yapıştır", "doc.plaintext", "Panodaki metni biçimsiz yapıştırır") {
+                big(L("Düz yapıştır", "Paste plain"), "doc.plaintext", L("Panodaki metni biçimsiz yapıştırır", "Pastes the clipboard text without formatting")) {
                     NotificationCenter.default.post(name: .adaCloseClip, object: nil)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { NotificationCenter.default.post(name: .adaPlainPaste, object: nil) }
                 }
-                big("Hızlı not", "square.and.pencil", "Yeni not yaz") { NotificationCenter.default.post(name: .adaQuickNote, object: nil) }
-                big("Dönüştür", "wand.and.stars", "Panodaki metni dönüştür") { page = .transform }
+                big(L("Hızlı not", "Quick note"), "square.and.pencil", "Yeni not yaz") { NotificationCenter.default.post(name: .adaQuickNote, object: nil) }
+                big(L("Dönüştür", "Convert"), "wand.and.stars", L("Panodaki metni dönüştür", "Convert the clipboard text")) { page = .transform }
             }
-            row("Kısaltmalar", store.expandOn ? "\(store.snippets.count) açık" : "kapalı", "text.cursor", .snippets)
-            row("Notlar", "\(store.notes.count)", "note.text", .notes)
+            row(L("Kısaltmalar", "Abbreviations"), store.expandOn ? L("\(store.snippets.count) açık", "\(store.snippets.count) on") : L("kapalı", "off"), "text.cursor", .snippets)
+            row(L("Notlar", "Notes"), "\(store.notes.count)", "note.text", .notes)
             Button { NotificationCenter.default.post(name: .adaStartPomodoro, object: nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "timer").frame(width: 22).foregroundStyle(.secondary)
-                    Text("Pomodoro başlat").font(.system(size: 12))
+                    Text(L("Pomodoro başlat", "Start Pomodoro")).font(.system(size: 12))
                     Spacer()
-                    Text("25 dk odak").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(L("25 dk odak", "25 min focus")).font(.system(size: 11)).foregroundStyle(.secondary)
                 }.padding(.horizontal, 10).padding(.vertical, 9)
                     .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -487,22 +487,22 @@ struct AccelView: View {
 
     var snippets: some View {
         VStack(spacing: 6) {
-            Toggle("Yazarken kısaltmaları genişlet", isOn: $store.expandOn).toggleStyle(.switch).controlSize(.mini)
+            Toggle(L("Yazarken kısaltmaları genişlet", "Expand abbreviations while typing"), isOn: $store.expandOn).toggleStyle(.switch).controlSize(.mini)
                 .font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .leading)
             if !store.trusted && store.expandOn {
-                Text("Erişilebilirlik izni gerekli: Sistem Ayarları ▸ Gizlilik ▸ Erişilebilirlik ▸ Ada.")
+                Text(L("Erişilebilirlik izni gerekli: Sistem Ayarları ▸ Gizlilik ▸ Erişilebilirlik ▸ Ada.", "Accessibility permission needed: System Settings ▸ Privacy ▸ Accessibility ▸ Ada."))
                     .font(.system(size: 10)).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
             }
             if adding {
                 VStack(spacing: 5) {
-                    TextField(";kisaltma (örn. ;mail)", text: $trig).textFieldStyle(.roundedBorder)
+                    TextField(L(";kisaltma (örn. ;mail)", ";abbrev (e.g. ;mail)"), text: $trig).textFieldStyle(.roundedBorder)
                     TextEditor(text: $body_).font(.system(size: 12)).scrollContentBackground(.hidden)
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6)).frame(height: 56)
                     HStack {
                         Text(err.isEmpty ? "{tarih} ve {saat} o an doldurulur" : err)
                             .font(.system(size: 10)).foregroundStyle(err.isEmpty ? .secondary : Color.orange)
                         Spacer()
-                        Button(editID == nil ? "Kaydet" : "Güncelle") {
+                        Button(editID == nil ? L("Kaydet", "Save") : L("Güncelle", "Update")) {
                             if let e = store.saveSnippet(id: editID, trigger: trig, body: body_) { err = e } else { reset(); adding = false }
                         }.disabled(trig.trimmingCharacters(in: .whitespaces).isEmpty || body_.isEmpty)
                     }
@@ -515,7 +515,7 @@ struct AccelView: View {
                     }
                 }
             }.scrollIndicators(.never)
-            Text("Şifre alanlarında ve hariç tutulan uygulamalarda çalışmaz.")
+            Text(L("Şifre alanlarında ve hariç tutulan uygulamalarda çalışmaz.", "Does not work in password fields or excluded apps."))
                 .font(.system(size: 9)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -523,7 +523,7 @@ struct AccelView: View {
 
     var transforms: some View {
         VStack(spacing: 6) {
-            Text("Panodaki metin dönüşür, sonuç panoya yazılır.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(L("Panodaki metin dönüşür, sonuç panoya yazılır.", "The clipboard text is converted and the result is written back to the clipboard.")).font(.system(size: 10)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
@@ -542,10 +542,10 @@ struct AccelView: View {
     var notes: some View {
         VStack(spacing: 6) {
             Button { NotificationCenter.default.post(name: .adaQuickNote, object: nil) } label: {
-                Label("Yeni not", systemImage: "square.and.pencil").font(.system(size: 11)).frame(maxWidth: .infinity)
+                Label(L("Yeni not", "New note"), systemImage: "square.and.pencil").font(.system(size: 11)).frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).tint(.gray.opacity(0.5))
             if store.notes.isEmpty {
-                Text("Henüz not yok.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(L("Henüz not yok.", "No notes yet.")).font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) { ForEach(store.notes) { NoteRow(n: $0, store: store) } }
@@ -566,8 +566,8 @@ struct SnippetRow: View {
             Spacer(minLength: 0)
             if hover {
                 HStack(spacing: 8) {
-                    Button(action: onEdit) { Image(systemName: "pencil") }.help("Düzenle")
-                    Button { store.removeSnippet(s) } label: { Image(systemName: "xmark") }.help("Sil")
+                    Button(action: onEdit) { Image(systemName: "pencil") }.help(L("Düzenle", "Edit"))
+                    Button { store.removeSnippet(s) } label: { Image(systemName: "xmark") }.help(L("Sil", "Delete"))
                 }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
             }
         }
@@ -584,18 +584,18 @@ struct NoteRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(n.text).font(.system(size: 12)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                Text(n.date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "tr_TR"))))
+                Text(n.date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: Lang.isTR ? "tr_TR" : "en_US"))))
                     .font(.system(size: 10)).foregroundStyle(.secondary)
             }
             if hover {
                 Button { store.removeNote(n) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).help("Sil")
+                    .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).help(L("Sil", "Delete"))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(.white.opacity(hover ? 0.14 : 0.06), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle()).onHover { hover = $0 }
         .onTapGesture { store.clip.copyText(n.text) }
-        .help("Tıkla: panoya kopyala")
+        .help(L("Tıkla: panoya kopyala", "Click: copy to clipboard"))
     }
 }

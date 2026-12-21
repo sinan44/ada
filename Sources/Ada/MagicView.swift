@@ -36,10 +36,10 @@ struct MagicPanel: View {
 
     var title: String {
         switch store.page {
-        case .pick: "Sihirli araç"; case .library: "Kütüphane"; case .imgConvert: "Dönüştür"; case .fromClip: "Panodan seç"; case .fromShelf: "Dosya rafından seç"
-        case .options: "Ne yapalım?"; case .imgCompress: "Boyutu küçült"; case .imgResize: "Pikselleri değiştir"
-        case .docCompress: "Sıkıştır"; case .docSelect: "Sayfaları seç"; case .working: "Çalışıyor…"
-        case .result: store.resultOK ? "Hazır" : "Olmadı"
+        case .pick: L("Sihirli araç", "Magic tool"); case .library: L("Kütüphane", "Library"); case .imgConvert: L("Dönüştür", "Convert"); case .fromClip: L("Panodan seç", "Choose from clipboard"); case .fromShelf: L("Dosya rafından seç", "Choose from file shelf")
+        case .options: L("Ne yapalım?", "What shall we do?"); case .imgCompress: L("Boyutu küçült", "Reduce file size"); case .imgResize: L("Pikselleri değiştir", "Change pixel size")
+        case .docCompress: L("Sıkıştır", "Compress"); case .docSelect: L("Sayfaları seç", "Select pages"); case .working: L("Çalışıyor…", "Working…")
+        case .result: store.resultOK ? L("Hazır", "Ready") : L("Olmadı", "Failed")
         }
     }
 
@@ -64,11 +64,11 @@ struct MagicPanel: View {
     // 1) Dosya seç
     var pick: some View {
         VStack(spacing: 8) {
-            MagicBig(icon: "doc.on.clipboard", title: "Panodan seç", sub: "Pano'daki görseller ve önceki sonuçlar") { store.page = .fromClip }
-            MagicBig(icon: "tray.full.fill", title: "Dosya rafından seç", sub: "Rafa bıraktığın dosyalar") { store.page = .fromShelf }
-            MagicBig(icon: "folder", title: "Bilgisayardan seç…", sub: "Finder'dan bir dosya seç") { store.pickFromMac() }
-            MagicBig(icon: "books.vertical", title: "Kütüphane", sub: "Oluşturduğun tüm dosyalar") { store.page = .library }
-            Text("ya da dosyayı bu panele sürükle · orijinal dosya hiç değişmez")
+            MagicBig(icon: "doc.on.clipboard", title: L("Panodan seç", "Choose from clipboard"), sub: L("Pano'daki görseller ve önceki sonuçlar", "Images and earlier results from the clipboard")) { store.page = .fromClip }
+            MagicBig(icon: "tray.full.fill", title: L("Dosya rafından seç", "Choose from file shelf"), sub: L("Rafa bıraktığın dosyalar", "Files you dropped on the shelf")) { store.page = .fromShelf }
+            MagicBig(icon: "folder", title: L("Bilgisayardan seç…", "Choose from this Mac…"), sub: L("Finder'dan bir dosya seç", "Pick a file in Finder")) { store.pickFromMac() }
+            MagicBig(icon: "books.vertical", title: L("Kütüphane", "Library"), sub: L("Oluşturduğun tüm dosyalar", "All files you have created")) { store.page = .library }
+            Text(L("ya da dosyayı bu panele sürükle · orijinal dosya hiç değişmez", "or drop a file on this panel · the original is never changed"))
                 .font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
@@ -77,7 +77,7 @@ struct MagicPanel: View {
         let items = store.clipCandidates()
         return Group {
             if items.isEmpty {
-                Text("Pano'da görsel ya da sonuç dosyası yok.\nBir görsel kopyala ya da başka yoldan dosya seç.")
+                Text(L("Pano'da görsel ya da sonuç dosyası yok.\nBir görsel kopyala ya da başka yoldan dosya seç.", "No image or result file on the clipboard.\nCopy an image or pick a file another way."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
                 ScrollView { LazyVStack(spacing: 4) {
@@ -93,7 +93,7 @@ struct MagicPanel: View {
     var fromShelf: some View {
         Group {
             if store.shelf?.items.isEmpty ?? true {
-                Text("Dosya rafı boş.\nDosyaları adanın üstüne bırakıp rafa ekleyebilirsin.")
+                Text(L("Dosya rafı boş.\nDosyaları adanın üstüne bırakıp rafa ekleyebilirsin.", "The file shelf is empty.\nDrop files on the island to add them to the shelf."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
                 ScrollView { LazyVStack(spacing: 4) {
@@ -111,18 +111,18 @@ struct MagicPanel: View {
         return VStack(spacing: 8) {
             Text(k.label).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             if k == .image {
-                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: "Boyutu küçült", sub: "MB cinsinden; kalite ya da hedef boyut") { store.page = .imgCompress }
-                MagicBig(icon: "aspectratio", title: "Pikselleri değiştir", sub: "Genişlik/yükseklik; oran korunur") { store.page = .imgResize }
-                MagicBig(icon: "arrow.triangle.2.circlepath", title: "Dönüştür", sub: "PNG, JPEG, HEIC, AVIF, TIFF, GIF, BMP") { store.page = .imgConvert }
+                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: L("Boyutu küçült", "Reduce file size"), sub: "MB cinsinden; kalite ya da hedef boyut") { store.page = .imgCompress }
+                MagicBig(icon: "aspectratio", title: L("Pikselleri değiştir", "Change pixel size"), sub: L("Genişlik/yükseklik; oran korunur", "Width/height; ratio is kept")) { store.page = .imgResize }
+                MagicBig(icon: "arrow.triangle.2.circlepath", title: L("Dönüştür", "Convert"), sub: "PNG, JPEG, HEIC, AVIF, TIFF, GIF, BMP") { store.page = .imgConvert }
             } else if k == .other {
                 Spacer()
-                Text("Bu dosya türü desteklenmiyor.\nDesteklenenler: görsel, PDF, Word, Excel, PowerPoint, Pages, Numbers, Keynote.")
+                Text(L("Bu dosya türü desteklenmiyor.\nDesteklenenler: görsel, PDF, Word, Excel, PowerPoint, Pages, Numbers, Keynote.", "This file type is not supported.\nSupported: images, PDF, Word, Excel, PowerPoint, Pages, Numbers, Keynote."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
             } else if let f {
                 let cb = MagicEngine.compressBlock(f, k), sb = MagicEngine.selectBlock(k)
-                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: "Sıkıştır", sub: cb == nil ? "Dosyayı bozmadan küçült" : "Bu dosyada kullanılamıyor", disabled: cb != nil) { store.page = .docCompress }
-                MagicBig(icon: "checklist", title: "Seç", sub: sb == nil ? "Sayfaları seç, PDF olarak dışa aktar" : "Bu dosyada kullanılamıyor", disabled: sb != nil) { store.openSelection() }
+                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: L("Sıkıştır", "Compress"), sub: cb == nil ? L("Dosyayı bozmadan küçült", "Shrink the file without breaking it") : L("Bu dosyada kullanılamıyor", "Not available for this file"), disabled: cb != nil) { store.page = .docCompress }
+                MagicBig(icon: "checklist", title: L("Seç", "Choose"), sub: sb == nil ? L("Sayfaları seç, PDF olarak dışa aktar", "Select pages, export as PDF") : L("Bu dosyada kullanılamıyor", "Not available for this file"), disabled: sb != nil) { store.openSelection() }
                 if let m = cb ?? sb {
                     Text(m).font(.system(size: 10)).foregroundStyle(.orange.opacity(0.9)).frame(maxWidth: .infinity, alignment: .leading)
                         .lineLimit(4).fixedSize(horizontal: false, vertical: true)
@@ -137,7 +137,7 @@ struct MagicPanel: View {
             Spacer()
             ProgressView().controlSize(.large).tint(.white)
             Text(store.progress).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("İptal") { store.cancel(); store.page = .options }.buttonStyle(.bordered).controlSize(.small).tint(.gray)
+            Button(L("İptal", "Cancel")) { store.cancel(); store.page = .options }.buttonStyle(.bordered).controlSize(.small).tint(.gray)
             Spacer()
         }
     }
@@ -150,7 +150,7 @@ struct MagicPanel: View {
             if store.resultOK {
                 Text(store.resultText).font(.system(size: 15, weight: .semibold).monospacedDigit())
                 if let u = store.resultURL {
-                    Text("\(u.lastPathComponent)\n\(u.deletingLastPathComponent().lastPathComponent) klasörüne kaydedildi · Pano'ya eklendi")
+                    Text(L("\(u.lastPathComponent)\n\(u.deletingLastPathComponent().lastPathComponent) klasörüne kaydedildi · Pano'ya eklendi", "\(u.lastPathComponent)\nSaved to \(u.deletingLastPathComponent().lastPathComponent) · Added to the clipboard"))
                         .font(.system(size: 10)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             } else {
@@ -158,8 +158,8 @@ struct MagicPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                if store.resultOK { MagicSmall(title: "Finder'da göster") { store.reveal() } }
-                MagicSmall(title: store.resultOK ? "Yeni işlem" : "Geri") { store.resultOK ? store.newJob() : store.back() }
+                if store.resultOK { MagicSmall(title: L("Finder'da göster", "Show in Finder")) { store.reveal() } }
+                MagicSmall(title: store.resultOK ? L("Yeni işlem", "New job") : "Geri") { store.resultOK ? store.newJob() : store.back() }
             }
             Spacer()
         }
@@ -224,9 +224,9 @@ struct SaveRow: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "square.and.arrow.down").font(.system(size: 11))
-            Text("Kütüphane:").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(L("Kütüphane:", "Library:")).font(.system(size: 11)).foregroundStyle(.secondary)
             Menu {
-                Button("Kütüphane klasörünü değiştir…") { store.pickLibrary() }
+                Button(L("Kütüphane klasörünü değiştir…", "Change library folder…")) { store.pickLibrary() }
             } label: { Text(store.saveDirName).font(.system(size: 11, weight: .medium)) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             Spacer()
@@ -251,27 +251,27 @@ struct ImgCompressPage: View {
     @ObservedObject var store: MagicStore
     var body: some View {
         VStack(spacing: 10) {
-            Picker("", selection: $store.imgMode) { Text("Kaliteye göre").tag(0); Text("Hedef boyuta göre").tag(1) }
+            Picker("", selection: $store.imgMode) { Text(L("Kaliteye göre", "By quality")).tag(0); Text(L("Hedef boyuta göre", "By target size")).tag(1) }
                 .pickerStyle(.segmented).labelsHidden()
             if store.imgMode == 0 {
-                HStack { Text("Kalite").font(.system(size: 12)); Spacer(); Text("%\(Int(store.quality * 100))").font(.system(size: 12).monospacedDigit()) }
+                HStack { Text(L("Kalite", "Quality")).font(.system(size: 12)); Spacer(); Text("%\(Int(store.quality * 100))").font(.system(size: 12).monospacedDigit()) }
                 Slider(value: $store.quality, in: 0.1...0.95)
-                Text("Düşük kalite = daha küçük dosya. Çoğu fotoğraf için %60 iyi bir denge.").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(L("Düşük kalite = daha küçük dosya. Çoğu fotoğraf için %60 iyi bir denge.", "Lower quality = smaller file. 60% is a good balance for most photos.")).font(.system(size: 10)).foregroundStyle(.secondary)
             } else {
                 HStack {
-                    Text("En fazla").font(.system(size: 12))
+                    Text(L("En fazla", "At most")).font(.system(size: 12))
                     Stepper(value: $store.targetMB, in: 0.1...50, step: store.targetMB < 2 ? 0.1 : 0.5) {
                         Text(String(format: "%.1f MB", store.targetMB)).font(.system(size: 13, weight: .semibold).monospacedDigit())
                     }
                     Spacer()
                 }
-                Text("Ada kaliteyi ve gerekirse piksel boyutunu o sınırın altına inecek şekilde ayarlar.").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(L("Ada kaliteyi ve gerekirse piksel boyutunu o sınırın altına inecek şekilde ayarlar.", "Ada lowers the quality and, if needed, the pixel size to get under that limit.")).font(.system(size: 10)).foregroundStyle(.secondary)
             }
-            Text("Sonuç JPEG olur (PNG/HEIC dahil); şeffaf alanlar beyaz olur, konum bilgisi silinir.")
+            Text(L("Sonuç JPEG olur (PNG/HEIC dahil); şeffaf alanlar beyaz olur, konum bilgisi silinir.", "The result is a JPEG (including PNG/HEIC); transparent areas become white and location data is removed."))
                 .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             SaveRow(store: store)
-            RunButton(title: "Küçült") { store.runImageCompress() }
+            RunButton(title: L("Küçült", "Shrink")) { store.runImageCompress() }
         }
     }
 }
@@ -280,18 +280,18 @@ struct ImgResizePage: View {
     @ObservedObject var store: MagicStore
     var body: some View {
         VStack(spacing: 10) {
-            Text("Şimdi: \(store.origW) × \(store.origH) piksel").font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("Şimdi: \(store.origW) × \(store.origH) piksel", "Now: \(store.origW) × \(store.origH) px")).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                field("Genişlik", $store.wText).onChange(of: store.wText) { store.widthEdited($0) }
+                field(L("Genişlik", "Width"), $store.wText).onChange(of: store.wText) { store.widthEdited($0) }
                 Image(systemName: store.keepRatio ? "link" : "link.badge.plus").font(.system(size: 12)).foregroundStyle(.secondary)
-                field("Yükseklik", $store.hText).onChange(of: store.hText) { store.heightEdited($0) }
+                field(L("Yükseklik", "Height"), $store.hText).onChange(of: store.hText) { store.heightEdited($0) }
             }
-            Toggle("Oranı koru", isOn: $store.keepRatio).font(.system(size: 12)).toggleStyle(.switch).controlSize(.small)
+            Toggle(L("Oranı koru", "Keep ratio"), isOn: $store.keepRatio).font(.system(size: 12)).toggleStyle(.switch).controlSize(.small)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("JPEG/HEIC → JPEG, PNG/TIFF/GIF → PNG olarak kaydedilir.").font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L("JPEG/HEIC → JPEG, PNG/TIFF/GIF → PNG olarak kaydedilir.", "JPEG/HEIC → JPEG, PNG/TIFF/GIF → PNG.")).font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             SaveRow(store: store)
-            RunButton(title: "Uygula", enabled: Int(store.wText) != nil && Int(store.hText) != nil) { store.runImageResize() }
+            RunButton(title: L("Uygula", "Apply"), enabled: Int(store.wText) != nil && Int(store.hText) != nil) { store.runImageResize() }
         }
     }
     func field(_ t: String, _ b: Binding<String>) -> some View {
@@ -308,13 +308,13 @@ struct DocCompressPage: View {
         let isPDF = store.kind == .pdf
         VStack(spacing: 8) {
             if isPDF {
-                MagicBig(icon: "doc.text", title: "Hafif sıkıştır", sub: "Metin aynı kalır; görseller küçülür") { store.runDocCompress() }
-                MagicBig(icon: "photo.stack", title: "Güçlü sıkıştır", sub: "Sayfalar görsele döner; metin seçilemez") { store.runDocCompress(strong: true) }
-                Text("Hafif sıkıştırma bazı PDF'lerde (zaten sıkışık ya da yalnız metin) küçülme sağlamaz; Ada bunu açıkça söyler ve bir şey kaydetmez.")
+                MagicBig(icon: "doc.text", title: L("Hafif sıkıştır", "Light compression"), sub: L("Metin aynı kalır; görseller küçülür", "Text stays the same; images get smaller")) { store.runDocCompress() }
+                MagicBig(icon: "photo.stack", title: L("Güçlü sıkıştır", "Strong compression"), sub: L("Sayfalar görsele döner; metin seçilemez", "Pages become images; text is not selectable")) { store.runDocCompress(strong: true) }
+                Text(L("Hafif sıkıştırma bazı PDF'lerde (zaten sıkışık ya da yalnız metin) küçülme sağlamaz; Ada bunu açıkça söyler ve bir şey kaydetmez.", "Light compression may not shrink some PDFs (already compact or text-only); Ada says so clearly and saves nothing."))
                     .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: "Sıkıştır", sub: "İçindeki büyük görseller küçülür") { store.runDocCompress() }
-                Text("Belgenin metni, biçimi ve yapısı aynı kalır; yalnız içine gömülü büyük görseller yeniden sıkıştırılır. Görsel yoksa dosya küçülmez ve bir şey kaydedilmez.")
+                MagicBig(icon: "arrow.down.right.and.arrow.up.left", title: L("Sıkıştır", "Compress"), sub: L("İçindeki büyük görseller küçülür", "Large images inside get smaller")) { store.runDocCompress() }
+                Text(L("Belgenin metni, biçimi ve yapısı aynı kalır; yalnız içine gömülü büyük görseller yeniden sıkıştırılır. Görsel yoksa dosya küçülmez ve bir şey kaydedilmez.", "The document's text, formatting and structure stay the same; only large embedded images are recompressed. If there are none, the file does not shrink and nothing is saved."))
                     .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             Spacer(minLength: 0)
@@ -329,10 +329,10 @@ struct SelectPage: View {
         let n = store.pageCount, shown = store.shownPages
         VStack(spacing: 8) {
             HStack {
-                Text("\(store.picked.count)/\(n) sayfa seçili").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                Text(L("\(store.picked.count)/\(n) sayfa seçili", "\(store.picked.count)/\(n) pages selected")).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button("Hepsi") { store.picked = Set(0..<n) }.buttonStyle(.plain).font(.system(size: 11))
-                Button("Hiçbiri") { store.picked = [] }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+                Button(L("Hepsi", "All")) { store.picked = Set(0..<n) }.buttonStyle(.plain).font(.system(size: 11))
+                Button(L("Hiçbiri", "None")) { store.picked = [] }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8)], spacing: 8) {
@@ -342,7 +342,7 @@ struct SelectPage: View {
                 }.padding(.vertical, 2)
             }.scrollIndicators(.never)
             SaveRow(store: store)
-            RunButton(title: store.picked.isEmpty ? "Dosya oluştur" : "Dosya oluştur (\(store.picked.count) sayfa)", enabled: !store.picked.isEmpty) { store.exportSelection() }
+            RunButton(title: store.picked.isEmpty ? L("Dosya oluştur", "Create file") : L("Dosya oluştur (\(store.picked.count) sayfa)", "Create file (\(store.picked.count) pages)"), enabled: !store.picked.isEmpty) { store.exportSelection() }
         }
     }
 }
@@ -392,14 +392,14 @@ struct ConvertPage: View {
             }
             Text(cur?.note ?? "").font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             if cur?.lossy == true {
-                HStack { Text("Kalite").font(.system(size: 12)); Spacer(); Text("%\(Int(store.fmtQuality * 100))").font(.system(size: 12).monospacedDigit()) }
+                HStack { Text(L("Kalite", "Quality")).font(.system(size: 12)); Spacer(); Text("%\(Int(store.fmtQuality * 100))").font(.system(size: 12).monospacedDigit()) }
                 Slider(value: $store.fmtQuality, in: 0.1...1)
             }
-            Text("WebP'e dönüştürme yok: macOS WebP dosyası okuyabiliyor ama yazamıyor. WebP dosyalarını diğer biçimlere çevirebilirsin.")
+            Text(L("WebP'e dönüştürme yok: macOS WebP dosyası okuyabiliyor ama yazamıyor. WebP dosyalarını diğer biçimlere çevirebilirsin.", "No conversion to WebP: macOS can read WebP but cannot write it. You can convert WebP files to other formats."))
                 .font(.system(size: 9)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 0)
             SaveRow(store: store)
-            RunButton(title: "Dönüştür") { store.runImageConvert() }
+            RunButton(title: L("Dönüştür", "Convert")) { store.runImageConvert() }
         }
     }
 }
@@ -411,13 +411,13 @@ struct LibraryPage: View {
         VStack(spacing: 6) {
             if store.libraryDir == nil {
                 Spacer()
-                Text("Kütüphane klasörü henüz seçilmedi.\nİlk dosyayı oluştururken sorulur; şimdi de seçebilirsin.")
+                Text(L("Kütüphane klasörü henüz seçilmedi.\nİlk dosyayı oluştururken sorulur; şimdi de seçebilirsin.", "No library folder chosen yet.\nYou are asked when you create the first file; you can also choose one now."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                MagicSmall(title: "Klasör seç…") { store.pickLibrary() }
+                MagicSmall(title: L("Klasör seç…", "Choose folder…")) { store.pickLibrary() }
                 Spacer()
             } else if items.isEmpty {
                 Spacer()
-                Text("Kütüphane boş. Oluşturduğun dosyalar burada listelenir.").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(L("Kütüphane boş. Oluşturduğun dosyalar burada listelenir.", "The library is empty. Files you create are listed here.")).font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()
             } else {
                 ScrollView { LazyVStack(spacing: 4) { ForEach(items) { LibRow(item: $0) } } }.scrollIndicators(.never)
@@ -440,7 +440,7 @@ struct LibRow: View {
                 Text("\(MagicEngine.fmt(item.size)) · \(item.date.formatted(date: .abbreviated, time: .shortened))").font(.system(size: 9)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if hover { Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.plain).help("Finder'da göster") }
+            if hover { Button { NSWorkspace.shared.activateFileViewerSelecting([u]) } label: { Image(systemName: "magnifyingglass") }.buttonStyle(.plain).help(L("Finder'da göster", "Show in Finder")) }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(.white.opacity(hover ? 0.14 : 0.06), in: RoundedRectangle(cornerRadius: 7))

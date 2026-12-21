@@ -27,8 +27,8 @@ struct AskView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Sor").font(.system(size: 12, weight: .semibold))
-                if let it = m.item { Text("· \(it.kind == .image ? "görsel" : it.kind == .link ? "link" : "metin") ekli").font(.system(size: 11)).foregroundStyle(.secondary) }
+                Text(L("Sor", "Ask")).font(.system(size: 12, weight: .semibold))
+                if let it = m.item { Text(L("· \(it.kind == .image ? "görsel" : it.kind == .link ? "link" : "metin") ekli", "· \(it.kind == .image ? "image" : it.kind == .link ? "link" : "text") attached")).font(.system(size: 11)).foregroundStyle(.secondary) }
                 Spacer()
                 Button { dict.stop(); onClose() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -47,19 +47,19 @@ struct AskView: View {
                     .focused($focus)
                     .padding(4).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                 if m.text.isEmpty {
-                    Text("Sorunu yaz veya dikte et").font(.system(size: 12))
+                    Text(L("Sorunu yaz veya dikte et", "Type or dictate your question")).font(.system(size: 12))
                         .foregroundStyle(.secondary).padding(9).allowsHitTesting(false)
                 }
             }.frame(height: 80)
             HStack(spacing: 8) {
                 Button { dict.toggle(base: m.text) { m.text = $0 } } label: {
                     Image(systemName: dict.listening ? "mic.fill" : "mic").foregroundStyle(dict.listening ? .red : .primary)
-                }.help("Sesli dikte (cihaz üstü)")
+                }.help(L("Sesli dikte (cihaz üstü)", "Voice dictation (on-device)"))
                 Menu {
                     ForEach(clip.templates.filter { $0.cat == "prompt" }) { t in
                         Button(t.title) { m.text = t.body }
                     }
-                } label: { Label("Şablon", systemImage: "sparkles") }.menuStyle(.borderlessButton).fixedSize()
+                } label: { Label(L("Şablon", "Template"), systemImage: "sparkles") }.menuStyle(.borderlessButton).fixedSize()
                 Spacer()
             }
             HStack(spacing: 6) {
@@ -72,7 +72,7 @@ struct AskView: View {
                         .disabled(m.busy || (m.item == nil && m.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 }
             }
-            Text(dict.error ?? (m.status.isEmpty ? "Hedefi seç: \(m.item == nil ? "soru" : "öğe ve soru") yapıştırılır, göndermek sana kalır (⌘↩ = \(Prefs.target.name))" : m.status))
+            Text(dict.error ?? (m.status.isEmpty ? L("Hedefi seç: \(m.item == nil ? "soru" : "öğe ve soru") yapıştırılır, göndermek sana kalır (⌘↩ = \(Prefs.target.name))", "Pick a target: the \(m.item == nil ? "question" : "item and question") is pasted, sending is up to you (⌘↩ = \(Prefs.target.name))") : m.status))
                 .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12).frame(maxWidth: 460)
@@ -115,8 +115,8 @@ final class AskController {
     private func send(_ ai: AI) async {
         guard let m = model else { return }
         let text = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || m.item != nil else { m.status = "Önce soruyu yaz"; return }
-        m.busy = true; m.status = "\(ai.name) açılıyor…"; Log.w("ask send \(ai.name) item=\(m.item?.kind.rawValue ?? "-") len=\(text.count)")
+        guard !text.isEmpty || m.item != nil else { m.status = L("Önce soruyu yaz", "Write your question first"); return }
+        m.busy = true; m.status = L("\(ai.name) açılıyor…", "Opening \(ai.name)…"); Log.w("ask send \(ai.name) item=\(m.item?.kind.rawValue ?? "-") len=\(text.count)")
         present?(false)   // hedef uygulama öne gelirken ada paneli kapanır
         var img: String?, body = text
         if let it = m.item {
@@ -132,6 +132,6 @@ final class AskController {
         if let it = m.item, it.kind == .image, let p = it.imagePath, let d = try? Data(contentsOf: URL(fileURLWithPath: p)) {
             NSPasteboard.general.clearContents(); NSPasteboard.general.setData(d, forType: .png); clip.syncChangeCount()
         }
-        close(); onDone?("Yapıştırıldı: \(ai.name)")
+        close(); onDone?(L("Yapıştırıldı: \(ai.name)", "Pasted: \(ai.name)"))
     }
 }

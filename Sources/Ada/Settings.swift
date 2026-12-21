@@ -43,7 +43,7 @@ enum DKey: String, CaseIterable {
         switch self { case .ctrl: L("Ctrl (sol veya sağ)", "Ctrl (left or right)"); case .ctrlL: L("Sol Ctrl", "Left Ctrl")
         case .ctrlR: L("Sağ Ctrl", "Right Ctrl"); case .cmdR: L("Sağ ⌘ (Cmd)", "Right ⌘ (Cmd)") }
     }
-    var short: String { switch self { case .ctrl: "⌃"; case .ctrlL: "sol ⌃"; case .ctrlR: "sağ ⌃"; case .cmdR: "sağ ⌘" } }
+    var short: String { switch self { case .ctrl: "⌃"; case .ctrlL: "sol ⌃"; case .ctrlR: L("sağ ⌃", "right ⌃"); case .cmdR: L("sağ ⌘", "right ⌘") } }
     func overlaps(_ o: DKey) -> Bool {
         if self == o { return true }
         let ctrls: [DKey] = [.ctrl, .ctrlL, .ctrlR]
@@ -131,9 +131,9 @@ struct SettingsView: View {
     @State private var tab = SettingsNav.initial
 
     static let items: [(String, String, String)] = [
-        ("gearshape.fill", "Genel", "General"), ("circle.grid.3x3.fill", "Ada ikonları", "Island icons"), ("sparkles", "Yapay zekâ", "AI"),
-        ("keyboard.fill", "Kısayollar", "Shortcuts"), ("bell.fill", "Bildirimler", "Notifications"), ("square.stack.3d.up.fill", "Modüller", "Modules"),
-        ("wand.and.stars", "Sihirli araç", "Magic tool"), ("lock.shield.fill", "Gizlilik", "Privacy"), ("info.circle.fill", "Hakkında", "About")]
+        ("gearshape.fill", "Genel", "General"), ("circle.grid.3x3.fill", L("Ada ikonları", "Island icons"), "Island icons"), ("sparkles", "Yapay zekâ", "AI"),
+        ("keyboard.fill", L("Kısayollar", "Shortcuts"), "Shortcuts"), ("bell.fill", "Bildirimler", "Notifications"), ("square.stack.3d.up.fill", L("Modüller", "Modules"), "Modules"),
+        ("wand.and.stars", L("Sihirli araç", "Magic tool"), "Magic tool"), ("lock.shield.fill", "Gizlilik", "Privacy"), ("info.circle.fill", L("Hakkında", "About"), "About")]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -508,7 +508,7 @@ private struct ModulesTab: View {
                     Text(L("1 dk", "1 min")).tag(60); Text(L("2 dk", "2 min")).tag(120); Text(L("5 dk", "5 min")).tag(300); Text(L("10 dk", "10 min")).tag(600) }
                 Hint(L("Sistem geneli 10 sn'de bir bakılır; süreç bazlı ölçüm yalnızca eşik aşılınca yapılır.", "System-wide check every 10 s; per-process measurement only when a threshold is exceeded."))
             }
-            Section("Pomodoro") {
+            Section(L("Pomodoro", "Pomodoro")) {
                 Stepper(L("Odak süresi: \(state.pomodoro.workMin) dk", "Focus length: \(state.pomodoro.workMin) min"), value: Binding(get: { state.pomodoro.workMin }, set: { state.pomodoro.workMin = $0 }), in: 5...90, step: 5)
             }
             Section(L("Tarayıcıdan çalan müzik", "Music playing in a browser")) {

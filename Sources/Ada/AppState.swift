@@ -40,12 +40,12 @@ enum Module: String, CaseIterable {
     var label: String {
         switch self {
         case .claude: "Claude"
-        case .music: "Müzik"
+        case .music: L("Müzik", "Music")
         case .clipboard: "Pano"
-        case .downloads: "İndirilenler"
+        case .downloads: L("İndirilenler", "Downloads")
         case .calendar: "Takvim"
-        case .timer: "Pomodoro"
-        case .shelf: "Dosya rafı"
+        case .timer: L("Pomodoro", "Pomodoro")
+        case .shelf: L("Dosya rafı", "File shelf")
         }
     }
 }
@@ -76,10 +76,10 @@ enum Slot: String, CaseIterable {
     case music, calendar, timer, shelf, magic, downloads, alert
     var title: String {
         switch self {
-        case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: "Sor"; case .folder: "Klasör"
-        case .tools: "Araçlar"; case .templates: "Şablonlar"; case .cpu: "CPU %"; case .ram: "RAM %"
-        case .music: "Müzik (çalarken)"; case .calendar: "Takvim: sıradaki toplantı"; case .timer: "Pomodoro (çalışırken)"
-        case .shelf: "Dosya rafı"; case .magic: "Sihirli araç"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
+        case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: L("Sor", "Ask"); case .folder: L("Klasör", "Folder")
+        case .tools: L("Araçlar", "Tools"); case .templates: L("Şablonlar", "Templates"); case .cpu: "CPU %"; case .ram: "RAM %"
+        case .music: L("Müzik (çalarken)", "Music (while playing)"); case .calendar: L("Takvim: sıradaki toplantı", "Calendar: next meeting"); case .timer: L("Pomodoro (çalışırken)", "Pomodoro (while running)")
+        case .shelf: L("Dosya rafı", "File shelf"); case .magic: L("Sihirli araç", "Magic tool"); case .downloads: "Son indirilenler"; case .alert: L("Kaynak uyarısı", "Resource alert")
         }
     }
     var isStat: Bool { self == .cpu || self == .ram }
@@ -155,7 +155,7 @@ final class AppState: ObservableObject {
     func openAI() {
         if let a = aiApp { a.activate(options: [.activateAllWindows]) }
         else if let u = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") { NSWorkspace.shared.openApplication(at: u, configuration: .init()) }
-        else { toast("Yapay zekâ uygulaması bulunamadı") }
+        else { toast(L("Yapay zekâ uygulaması bulunamadı", "No AI app found")) }
     }
 
     // Araç bildirimleri (Claude Code vb.)
@@ -168,9 +168,9 @@ final class AppState: ObservableObject {
         case "done", "done-long":   // done-long: deneme (animasyon + ses)
             let long = m.event == "done-long" || (starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false)
             starts[key] = nil
-            toast("\(m.tool): iş bitti")
+            toast(L("\(m.tool): iş bitti", "\(m.tool): done"))
             if long { notify(); playSound("Glass") }
-        case "waiting": toast("\(m.tool) seni bekliyor"); notify(); playSound("Tink")
+        case "waiting": toast(L("\(m.tool) seni bekliyor", "\(m.tool) is waiting for you")); notify(); playSound("Tink")
         default: toast(m.message.isEmpty ? m.tool : "\(m.tool): \(m.message)")
         }
     }
@@ -182,7 +182,7 @@ final class AppState: ObservableObject {
     func answer(_ r: AIRequest, allow: Bool) {   // yalnızca kullanıcı tıklamasıyla
         r.box.set(allow ? "allow" : "deny")
         requests.removeAll { $0.id == r.id }
-        toast(allow ? "İzin verildi" : "Reddedildi")
+        toast(allow ? L("İzin verildi", "Allowed") : "Reddedildi")
     }
     func dropRequest(_ box: DecisionBox) { Log.w("izin isteği iptal (istemci kapandı)"); requests.removeAll { $0.box === box } }
 
@@ -274,7 +274,7 @@ final class AppState: ObservableObject {
         pomodoro.onActive = { [weak self] in self?.setActive(.timer, $0) }
         pomodoro.onFinish = { [weak self] p in
             guard let s = self else { return }
-            s.toast(p == .work ? "Pomodoro bitti, mola başladı" : "Mola bitti")
+            s.toast(p == .work ? L("Pomodoro bitti, mola başladı", "Pomodoro finished, break started") : "Mola bitti")
             s.notify(); s.playSound("Glass")
         }
         shelf.onToast = { [weak self] in self?.toast($0) }
@@ -292,7 +292,7 @@ final class AppState: ObservableObject {
         NotificationCenter.default.addObserver(forName: .adaStartPomodoro, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
-                guard s.shows(.timer) else { s.toast("Pomodoro ayarlardan kapalı"); return }
+                guard s.shows(.timer) else { s.toast(L("Pomodoro ayarlardan kapalı", "Pomodoro is turned off in Settings")); return }
                 if s.pomodoro.phase == .idle { s.pomodoro.startWork() }
                 s.panelKind = .timer; s.clipOpen = true
             }
@@ -313,7 +313,7 @@ final class AppState: ObservableObject {
         hogAlert = a; notify(); playSound("Tink")
         Task { try? await Task.sleep(for: .seconds(7)); if self.hogAlert?.id == a.id { self.hogAlert = nil; self.watch.hidden(a.key) } }
     }
-    func ackHog(_ a: HogAlert) { watch.silence(a.key); hogAlert = nil; toast("Tamam, bu oturumda söylemem") }
+    func ackHog(_ a: HogAlert) { watch.silence(a.key); hogAlert = nil; toast(L("Tamam, bu oturumda söylemem", "OK, I won't mention it this session")) }
 
     let stats = SysStats()
     private var statsTask: Task<Void, Never>?

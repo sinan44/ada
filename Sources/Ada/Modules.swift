@@ -18,7 +18,7 @@ final class MusicStore: ObservableObject {
     enum Src: String {
         case music = "Music", spotify = "Spotify"
         var bundle: String { self == .music ? "com.apple.Music" : "com.spotify.client" }
-        var title: String { self == .music ? "Müzik" : "Spotify" }
+        var title: String { self == .music ? L("Müzik", "Music") : "Spotify" }
     }
     @Published var title = ""
     @Published var artist = ""
@@ -59,7 +59,7 @@ final class MusicStore: ObservableObject {
 
     func send(_ cmd: String) {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: source.bundle).isEmpty else {
-            onToast?("\(source.title) açık değil"); return
+            onToast?(L("\(source.title) açık değil", "\(source.title) is not running")); return
         }
         let src = "tell application \"\(source.rawValue)\" to \(cmd)"
         q.async {
@@ -67,8 +67,8 @@ final class MusicStore: ObservableObject {
             NSAppleScript(source: src)?.executeAndReturnError(&err)
             if let err {
                 let code = (err[NSAppleScript.errorNumber] as? Int) ?? 0
-                let msg = code == -1743 ? "Müzik denetimi için izin ver: Sistem Ayarları ▸ Gizlilik ▸ Otomasyon ▸ Ada"
-                                         : "Müzik komutu başarısız (\(code))"
+                let msg = code == -1743 ? L("Müzik denetimi için izin ver: Sistem Ayarları ▸ Gizlilik ▸ Otomasyon ▸ Ada", "Allow music control: System Settings ▸ Privacy ▸ Automation ▸ Ada")
+                                         : L("Müzik komutu başarısız (\(code))", "Music command failed (\(code))")
                 Log.w("müzik hata: \(err)")
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.onToast?(msg) } }
             }
@@ -83,7 +83,7 @@ struct MusicPanel: View {
             HStack { Text(store.source.title).font(.system(size: 13, weight: .semibold)); Spacer() }
             Spacer(minLength: 0)
             VStack(spacing: 4) {
-                Text(store.title.isEmpty ? "Çalan parça yok" : store.title).font(.system(size: 17, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
+                Text(store.title.isEmpty ? L("Çalan parça yok", "Nothing playing") : store.title).font(.system(size: 17, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
                 if !store.artist.isEmpty { Text(store.artist).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1) }
             }
             HStack(spacing: 14) {
@@ -130,8 +130,8 @@ final class CalendarStore: ObservableObject {
         Task {
             do {
                 if try await s.requestFullAccessToEvents() { denied = false; begin() }
-                else { denied = true; onToast?("Takvim izni verilmedi: Sistem Ayarları ▸ Gizlilik ▸ Takvimler ▸ Ada") }
-            } catch { denied = true; onToast?("Takvim izni alınamadı"); Log.w("takvim izin hata: \(error)") }
+                else { denied = true; onToast?(L("Takvim izni verilmedi: Sistem Ayarları ▸ Gizlilik ▸ Takvimler ▸ Ada", "Calendar access was not granted: System Settings ▸ Privacy ▸ Calendars ▸ Ada")) }
+            } catch { denied = true; onToast?(L("Takvim izni alınamadı", "Calendar access failed")); Log.w("takvim izin hata: \(error)") }
         }
     }
 
@@ -162,7 +162,7 @@ final class CalendarStore: ObservableObject {
                 && $0.attendees?.first(where: { $0.isCurrentUser })?.participantStatus != .declined
         }.sorted { $0.startDate < $1.startDate }.prefix(5)
         meetings = evs.map { e in
-            Meeting(id: e.eventIdentifier ?? UUID().uuidString, title: e.title ?? "(Başlıksız)", start: e.startDate, end: e.endDate,
+            Meeting(id: e.eventIdentifier ?? UUID().uuidString, title: e.title ?? L("(Başlıksız)", "(Untitled)"), start: e.startDate, end: e.endDate,
                     place: e.location ?? "", link: Self.link(e))
         }
         // Yakın toplantı (1 saat içinde başlıyor ya da sürüyor) varsa ada ikonu görünür.
@@ -186,16 +186,16 @@ struct CalendarPanel: View {
     @ObservedObject var store: CalendarStore
     var body: some View {
         VStack(spacing: 8) {
-            HStack { Text("Sıradaki toplantı").font(.system(size: 13, weight: .semibold)); Spacer() }
+            HStack { Text(L("Sıradaki toplantı", "Next meeting")).font(.system(size: 13, weight: .semibold)); Spacer() }
             if !store.authorized {
                 Spacer()
-                Text(store.denied ? "Takvim izni verilmedi. Sistem Ayarları ▸ Gizlilik ▸ Takvimler ▸ Ada."
-                                  : "Toplantıları göstermek için takvim izni gerekir.")
+                Text(store.denied ? L("Takvim izni verilmedi. Sistem Ayarları ▸ Gizlilik ▸ Takvimler ▸ Ada.", "Calendar access was not granted. System Settings ▸ Privacy ▸ Calendars ▸ Ada.")
+                                  : L("Toplantıları göstermek için takvim izni gerekir.", "Calendar access is needed to show meetings."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("İzin ver") { store.enable(prompt: true) }.buttonStyle(.borderedProminent).tint(.gray.opacity(0.5))
+                Button(L("İzin ver", "Allow")) { store.enable(prompt: true) }.buttonStyle(.borderedProminent).tint(.gray.opacity(0.5))
                 Spacer()
             } else if store.meetings.isEmpty {
-                Spacer(); Text("Yaklaşan toplantı yok.").font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
+                Spacer(); Text(L("Yaklaşan toplantı yok.", "No upcoming meetings.")).font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
             } else {
                 ScrollView { LazyVStack(spacing: 6) { ForEach(store.meetings) { MeetingRow(m: $0) } } }.scrollIndicators(.never)
             }
@@ -214,13 +214,13 @@ struct MeetingRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(m.title).font(.system(size: 13, weight: .medium)).lineLimit(2)
                 Text("\(m.start.formatted(date: .omitted, time: .shortened)) – \(m.end.formatted(date: .omitted, time: .shortened))"
-                     + (mins > 0 ? " · \(mins >= 60 ? "\(mins / 60) sa \(mins % 60) dk" : "\(mins) dk") sonra" : " · şimdi"))
+                     + (mins > 0 ? " · " + L("\(mins >= 60 ? "\(mins / 60) sa \(mins % 60) dk" : "\(mins) dk") sonra", "in \(mins >= 60 ? "\(mins / 60) h \(mins % 60) min" : "\(mins) min")") : L(" · şimdi", " · now")))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 if !m.place.isEmpty { Text(m.place).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if let l = m.link {
-                Button { NSWorkspace.shared.open(l) } label: { Label("Katıl", systemImage: "video.fill").font(.system(size: 11, weight: .medium)) }
+                Button { NSWorkspace.shared.open(l) } label: { Label(L("Katıl", "Join"), systemImage: "video.fill").font(.system(size: 11, weight: .medium)) }
                     .buttonStyle(.borderedProminent).controlSize(.small).tint(.blue)
             }
         }
@@ -300,23 +300,23 @@ struct TimerPanel: View {
     @ObservedObject var p: PomodoroStore
     var body: some View {
         VStack(spacing: 12) {
-            HStack { Text("Pomodoro").font(.system(size: 13, weight: .semibold)); Spacer() }
+            HStack { Text(L("Pomodoro", "Pomodoro")).font(.system(size: 13, weight: .semibold)); Spacer() }
             Spacer(minLength: 0)
-            Text(p.phase == .idle ? "Hazır" : p.phase == .work ? "Odaklanma" : "Mola")
+            Text(p.phase == .idle ? L("Hazır", "Ready") : p.phase == .work ? L("Odaklanma", "Focus") : L("Mola", "Break"))
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             Text(p.phase == .idle ? String(format: "%02d:00", p.workMin) : String(format: "%02d:%02d", p.remaining / 60, p.remaining % 60))
                 .font(.system(size: 52, weight: .semibold, design: .rounded).monospacedDigit())
             if p.phase == .idle {
-                Picker("", selection: $p.workMin) { ForEach([15, 25, 45, 50], id: \.self) { Text("\($0) dk").tag($0) } }
+                Picker("", selection: $p.workMin) { ForEach([15, 25, 45, 50], id: \.self) { Text("\($0) " + L("dk", "min")).tag($0) } }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 220)
                 HStack(spacing: 10) {
-                    big("play.fill", "Başlat") { p.startWork() }
-                    big("cup.and.saucer.fill", "Mola") { p.startRest() }
+                    big("play.fill", L("Başlat", "Start")) { p.startWork() }
+                    big("cup.and.saucer.fill", L("Mola", "Break")) { p.startRest() }
                 }
             } else {
                 HStack(spacing: 10) {
                     big(p.running ? "pause.fill" : "play.fill", p.running ? "Duraklat" : "Devam") { p.running ? p.pause() : p.resume() }
-                    big("stop.fill", "Durdur") { p.stop() }
+                    big("stop.fill", L("Durdur", "Stop")) { p.stop() }
                 }
             }
             Spacer(minLength: 0)
@@ -347,7 +347,7 @@ final class ShelfStore: ObservableObject {
         for u in urls where FileManager.default.fileExists(atPath: u.path) && !items.contains(where: { $0.url == u }) {
             items.append(ShelfItem(url: u)); n += 1
         }
-        if n > 0 { onToast?(n == 1 ? "Rafa eklendi" : "Rafa \(n) öğe eklendi") }
+        if n > 0 { onToast?(n == 1 ? "Rafa eklendi" : L("Rafa \(n) öğe eklendi", "\(n) items added to the shelf")) }
         onChange?(!items.isEmpty)
     }
     func remove(_ i: ShelfItem) { items.removeAll { $0 == i }; onChange?(!items.isEmpty) }
@@ -364,7 +364,7 @@ final class ShelfStore: ObservableObject {
         for p in ps {
             _ = p.loadObject(ofClass: URL.self) { url, err in
                 DispatchQueue.main.async { MainActor.assumeIsolated {
-                    if let url { self.add([url]) } else { self.onToast?("Bırakılan öğe okunamadı"); Log.w("raf drop hata: \(String(describing: err))") }
+                    if let url { self.add([url]) } else { self.onToast?(L("Bırakılan öğe okunamadı", "Could not read the dropped item")); Log.w("raf drop hata: \(String(describing: err))") }
                 } }
             }
         }
@@ -373,7 +373,7 @@ final class ShelfStore: ObservableObject {
     func airdrop() {
         let urls = items.map(\.url)
         guard let svc = NSSharingService(named: .sendViaAirDrop), svc.canPerform(withItems: urls) else {
-            onToast?("AirDrop kullanılamıyor (Wi‑Fi ve Bluetooth açık mı?)"); return
+            onToast?(L("AirDrop kullanılamıyor (Wi‑Fi ve Bluetooth açık mı?)", "AirDrop is unavailable (are Wi‑Fi and Bluetooth on?)")); return
         }
         NotificationCenter.default.post(name: .adaCloseClip, object: nil)   // açık panel AirDrop penceresini örtmesin
         NSApp.activate(ignoringOtherApps: true)
@@ -386,23 +386,23 @@ struct ShelfPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Dosya rafı").font(.system(size: 13, weight: .semibold))
+                Text(L("Dosya rafı", "File shelf")).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Button("Temizle") { store.clear() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+                Button(L("Temizle", "Clear")) { store.clear() }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
                     .disabled(store.items.isEmpty)
             }
             if store.items.isEmpty {
                 Spacer()
-                Text("Dosyaları adanın üstüne bırak; burada geçici dururlar.\nBuradan başka yere sürükleyebilirsin.")
+                Text(L("Dosyaları adanın üstüne bırak; burada geçici dururlar.\nBuradan başka yere sürükleyebilirsin.", "Drop files on the island; they stay here temporarily.\nYou can drag them out from here."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
             } else {
                 ScrollView { LazyVStack(spacing: 4) { ForEach(store.items) { ShelfRow(item: $0, store: store) } } }.scrollIndicators(.never)
                 Button { store.airdrop() } label: {
-                    Label("AirDrop ile gönder", systemImage: "airplayaudio").font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity).frame(height: 30)
+                    Label(L("AirDrop ile gönder", "Send with AirDrop"), systemImage: "airplayaudio").font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity).frame(height: 30)
                         .background(.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 9)).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                Text("Raf yalnızca dosyaya işaret eder; Ada dosyayı kopyalamaz, taşımaz, değiştirmez.")
+                Text(L("Raf yalnızca dosyaya işaret eder; Ada dosyayı kopyalamaz, taşımaz, değiştirmez.", "The shelf only points to files; Ada never copies, moves or changes them."))
                     .font(.system(size: 9)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -421,8 +421,8 @@ struct ShelfRow: View {
             Text(item.url.lastPathComponent).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             if hover {
-                Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }.help("Finder'da göster")
-                Button { store.remove(item) } label: { Image(systemName: "xmark") }.help("Raftan çıkar (dosya silinmez)")
+                Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }.help(L("Finder'da göster", "Show in Finder"))
+                Button { store.remove(item) } label: { Image(systemName: "xmark") }.help(L("Raftan çıkar (dosya silinmez)", "Remove from shelf (file is not deleted)"))
             }
         }
         .buttonStyle(.plain).font(.system(size: 11))
@@ -498,11 +498,11 @@ struct DownloadsPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Son 1 saatte inenler").font(.system(size: 13, weight: .semibold)); Spacer()
-                Button { NSWorkspace.shared.open(store.dir) } label: { Image(systemName: "folder") }.buttonStyle(.plain).help("İndirilenler klasörünü aç")
+                Text(L("Son 1 saatte inenler", "Downloaded in the last hour")).font(.system(size: 13, weight: .semibold)); Spacer()
+                Button { NSWorkspace.shared.open(store.dir) } label: { Image(systemName: "folder") }.buttonStyle(.plain).help(L("İndirilenler klasörünü aç", "Open the Downloads folder"))
             }
             if store.items.isEmpty {
-                Spacer(); Text("Son 1 saatte inen dosya yok.").font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
+                Spacer(); Text(L("Son 1 saatte inen dosya yok.", "No files downloaded in the last hour.")).font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
             } else {
                 ScrollView { LazyVStack(spacing: 4) { ForEach(store.items) { DLRow(item: $0) } } }.scrollIndicators(.never)
             }
@@ -528,7 +528,7 @@ struct DLRow: View {
         .contentShape(Rectangle()).onHover { hover = $0 }
         .onTapGesture { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         .onDrag { NSItemProvider(object: item.url as NSURL) }
-        .help("Tıkla: Finder'da göster · sürükle: dosyayı bırak")
+        .help(L("Tıkla: Finder'da göster · sürükle: dosyayı bırak", "Click: show in Finder · drag: drop the file"))
     }
 }
 
@@ -611,12 +611,12 @@ struct ProcsPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Text("En çok kullananlar").font(.system(size: 13, weight: .semibold)); Spacer()
+                Text(L("En çok kullananlar", "Top consumers")).font(.system(size: 13, weight: .semibold)); Spacer()
                 Picker("", selection: $store.byCPU) { Text("RAM").tag(false); Text("CPU").tag(true) }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 120)
             }
             if store.rows.isEmpty {
-                Spacer(); Text("Ölçülüyor…").font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
+                Spacer(); Text(L("Ölçülüyor…", "Measuring…")).font(.system(size: 12)).foregroundStyle(.secondary); Spacer()
             } else {
                 let top = store.rows.first.map { store.byCPU ? max($0.cpu, 1) : Double($0.mem) } ?? 1
                 VStack(spacing: 6) {
@@ -640,7 +640,7 @@ struct ProcsPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Text("CPU: bir çekirdek = %100. Yalnızca bu panel açıkken ölçülür.").font(.system(size: 9)).foregroundStyle(.secondary)
+                Text(L("CPU: bir çekirdek = %100. Yalnızca bu panel açıkken ölçülür.", "CPU: one core = 100%. Measured only while this panel is open.")).font(.system(size: 9)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -711,8 +711,8 @@ final class ResourceWatch {
             if let l = lastHidden[k], now.timeIntervalSince(l) < 60 { continue }   // gizlendikten 1 dk sonra tekrar
             let mins = max(1, Int(now.timeIntervalSince(s) / 60))
             let a = h.kind
-                ? HogAlert(key: k, text: "\(h.name) uzun süredir işlemciyi yoruyor", detail: "Toplam işlemcinin ~%\(Int(h.val.rounded())) · \(mins) dk")
-                : HogAlert(key: k, text: "\(h.name) uzun süredir RAM'i yoruyor", detail: ByteCountFormatter.string(fromByteCount: Int64(h.val), countStyle: .memory) + " · \(mins) dk")
+                ? HogAlert(key: k, text: L("\(h.name) uzun süredir işlemciyi yoruyor", "\(h.name) has been straining the CPU for a while"), detail: L("Toplam işlemcinin ~%\(Int(h.val.rounded())) · \(mins) dk", "About \(Int(h.val.rounded()))% of total CPU · \(mins) min"))
+                : HogAlert(key: k, text: L("\(h.name) uzun süredir RAM'i yoruyor", "\(h.name) has been straining RAM for a while"), detail: ByteCountFormatter.string(fromByteCount: Int64(h.val), countStyle: .memory) + " · \(mins) dk")
             onShow?(a); return
         }
     }
@@ -730,7 +730,7 @@ struct HogPill: View {
                 Text(a.detail).font(.system(size: 10)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Button("Bilgim var", action: onAck).buttonStyle(.borderedProminent).controlSize(.small).tint(theme.colors[1])
+            Button(L("Bilgim var", "Got it"), action: onAck).buttonStyle(.borderedProminent).controlSize(.small).tint(theme.colors[1])
         }
         .foregroundStyle(.white).padding(.horizontal, 12)
         .frame(width: Self.size.width, height: Self.size.height)

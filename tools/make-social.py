@@ -26,6 +26,6 @@ d=ImageDraw.Draw(bg)
 def center(t,y,f,c):
     w=d.textlength(t,font=f); d.text(((W-w)/2,y),t,font=f,fill=c)
 center("Ada",360,font(96),(255,255,255))
-center("Mac çentiğinin altında yaşayan küçük ada",490,font(36),(190,190,215))
-center("Pano · Yapay zekâ · Ekran görüntüsü · Kısayollar  —  macOS · Swift · Yerel",545,font(26),(130,130,160))
+center("A small island that lives under your Mac's notch",490,font(36),(190,190,215))
+center("Clipboard · AI · Screenshots · Shortcuts  —  macOS · Swift · Local",545,font(26),(130,130,160))
 bg.save("docs/img/social-preview.png")

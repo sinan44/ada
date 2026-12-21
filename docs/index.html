@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ada — Mac çentiğinin altında yaşayan küçük ada</title>
-<meta name="description" content="Pano geçmişi, yapay zekâya hızlı soru, ekran görüntüsü, klasör kısayolları ve araç bildirimleri. Native Swift, yerel, açık kaynak.">
+<title>Ada — a small island under your Mac's notch</title>
+<meta name="description" content="Clipboard history, one-click AI questions, screenshots, folder shortcuts and tool notifications under your Mac's notch. Native Swift, local, open source.">
 <meta property="og:title" content="Ada — notch island for macOS">
 <meta property="og:description" content="Clipboard, AI shortcuts, screenshots and notifications under your Mac's notch. Native, local, open source.">
 <meta property="og:image" content="https://sinan44.github.io/ada/img/social-preview.png">
@@ -26,13 +26,14 @@ h1{font-size:64px;margin:12px 0 0;letter-spacing:-1px}
 .c h3{margin:0 0 6px;font-size:18px}.c p{margin:0;color:var(--mut);font-size:15px}
 h2{font-size:30px;margin:56px 0 12px}
 ol{color:var(--mut)}ol b,code{color:var(--fg)}code{background:#1b1b24;padding:2px 6px;border-radius:6px;font-size:14px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.shots img{width:100%;border-radius:12px;border:1px solid #23232f}
 footer{text-align:center;color:var(--mut);padding:48px 0;font-size:14px}a{color:#a99fff}
 .lang{position:absolute;top:16px;right:20px;font-size:14px}
 [lang=en] .tr,[lang=tr] .en{display:none}
 </style>
 </head>
 <body>
-<div class="lang"><a href="#" onclick="document.documentElement.lang=document.documentElement.lang=='tr'?'en':'tr';return false">TR / EN</a></div>
+<div class="lang"><a href="tr/">🇹🇷 Türkçe</a> · 🇬🇧 English</div>
 <div class="notch"></div>
 <header class="w">
 <img class="l" src="img/icon.png" alt="Ada">
@@ -52,6 +53,7 @@ footer{text-align:center;color:var(--mut);padding:48px 0;font-size:14px}a{color:
 <div class="c"><h3>📁 <span class="tr">Kısayollar</span><span class="en">Shortcuts</span></h3><p class="tr">Klasörler iCloud, Drive, OneDrive, Dropbox'a göre gruplanır.</p><p class="en">Folders grouped by iCloud, Drive, OneDrive, Dropbox.</p></div>
 <div class="c"><h3>🪄 <span class="tr">Sihirli araç</span><span class="en">Magic tool</span></h3><p class="tr">Görsel küçült/dönüştür, PDF sıkıştır, sayfa seç. Orijinal değişmez.</p><p class="en">Shrink/convert images, compress PDFs, pick pages. Originals untouched.</p></div>
 </div>
+<div class="shots"><img src="img/pano.png" alt=""><img src="img/sor.png" alt=""><img src="img/araclar.png" alt=""><img src="img/sihirli.png" alt=""></div>
 <h2><span class="tr">Kurulum</span><span class="en">Install</span></h2>
 <ol class="tr"><li>DMG'yi indir, <b>Ada</b>'yı <b>Uygulamalar</b>'a sürükle.</li><li>macOS uyarı verirse: <b>sağ tık → Aç → Aç</b> (Ada noter onaylı değil, kaynak kod açık).</li><li>Kurulum sihirbazı izinleri sırayla ister; hiçbiri zorunlu değil.</li></ol>
 <ol class="en"><li>Download the DMG, drag <b>Ada</b> to <b>Applications</b>.</li><li>If macOS warns: <b>right-click → Open → Open</b> (Ada is not notarized; the source is open).</li><li>The setup wizard asks for permissions one by one; none is mandatory.</li></ol>

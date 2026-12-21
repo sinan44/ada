@@ -309,7 +309,7 @@ final class ClipStore: ObservableObject {
             pb.writeObjects([URL(fileURLWithPath: it.text) as NSURL])
         }
         lastChange = pb.changeCount
-        toast("Kopyalandı")
+        toast(L("Kopyalandı", "Copied"))
     }
 
     /// Ada'nın kendi pano yazımlarını geçmişe kaydetme.
@@ -319,7 +319,7 @@ final class ClipStore: ObservableObject {
         let pb = NSPasteboard.general
         pb.clearContents(); pb.setString(s, forType: .string)
         lastChange = pb.changeCount
-        toast("Kopyalandı")
+        toast(L("Kopyalandı", "Copied"))
     }
 
     var onToast: ((String) -> Void)?
@@ -363,7 +363,7 @@ final class ClipStore: ObservableObject {
         guard rid > 0 else { return }
         if let i = session.firstIndex(where: { $0.id == it.id }) { session[i].dbID = rid }
         reloadPersistent()
-        toast("Kalıcıya alındı")
+        toast(L("Kalıcıya alındı", "Saved as permanent"))
     }
 
     func reloadPersistent() {
@@ -400,7 +400,7 @@ final class ClipStore: ObservableObject {
     func move(dbID: Int64, toGroup g: Int64) {
         db?.run("UPDATE items SET grp=? WHERE id=?", [g, dbID])
         reloadPersistent()
-        toast(g == 0 ? "Gruptan çıkarıldı" : "Gruba taşındı: " + (groups.first { $0.id == g }?.name ?? ""))
+        toast(g == 0 ? L("Gruptan çıkarıldı", "Removed from group") : L("Gruba taşındı: ", "Moved to group: ") + (groups.first { $0.id == g }?.name ?? ""))
     }
     func reloadGroups() {
         groups = db?.rows("SELECT id,name FROM groups ORDER BY id") { ClipGroup(id: sqlite3_column_int64($0, 0), name: col($0, 1)) } ?? []
@@ -408,7 +408,7 @@ final class ClipStore: ObservableObject {
     func addGroup(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
-        if groups.contains(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { toast("\(n) zaten var"); return }
+        if groups.contains(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { toast(L("\(n) zaten var", "\(n) already exists")); return }
         db?.run("INSERT INTO groups(name) VALUES(?)", [n]); reloadGroups()
     }
     func renameGroup(_ g: ClipGroup, to name: String) {
@@ -436,12 +436,12 @@ final class ClipStore: ObservableObject {
     private func seedTemplates() {
         guard let db, db.rows("SELECT id FROM templates LIMIT 1", [], { _ in 1 }).isEmpty else { return }
         let seeds: [(String, String, String)] = [
-            ("Özetle", "Aşağıdaki metni 5 maddede, sade bir Türkçeyle özetle:\n\n", "prompt"),
-            ("Kod incele", "Aşağıdaki kodu hatalar, okunabilirlik ve performans açısından incele; somut düzeltmeler öner:\n\n", "prompt"),
-            ("Çevir (EN→TR)", "Aşağıdaki metni anlamını bozmadan doğal bir Türkçeye çevir:\n\n", "prompt"),
-            ("Toplantı talebi", "Merhaba,\n\nBu konuyu konuşmak için bu hafta 20 dakikalık kısa bir toplantı yapabilir miyiz? Size uygun saatleri paylaşırsanız ayarlarım.\n\nİyi çalışmalar,", "eposta"),
-            ("Teşekkür", "Merhaba,\n\nDönüşünüz ve ayırdığınız zaman için çok teşekkürler. Konuyla ilgili sorunuz olursa memnuniyetle yardımcı olurum.\n\nSevgiler,", "eposta"),
-            ("Takip", "Merhaba,\n\nGeçen mesajımı hatırlatmak istedim; uygun olduğunuzda dönüş yapabilirseniz sevinirim.\n\nİyi çalışmalar,", "eposta"),
+            (L("Özetle", "Summarize"), L("Aşağıdaki metni 5 maddede, sade bir Türkçeyle özetle:\n\n", "Summarize the following text in 5 bullet points, in plain English:\n\n"), "prompt"),
+            ("Kod incele", L("Aşağıdaki kodu hatalar, okunabilirlik ve performans açısından incele; somut düzeltmeler öner:\n\n", "Review the following code for bugs, readability and performance; suggest concrete fixes:\n\n"), "prompt"),
+            (L("Çevir (EN→TR)", "Translate to English"), L("Aşağıdaki metni anlamını bozmadan doğal bir Türkçeye çevir:\n\n", "Translate the following text into natural, fluent English without changing its meaning:\n\n"), "prompt"),
+            (L("Toplantı talebi", "Meeting request"), L("Merhaba,\n\nBu konuyu konuşmak için bu hafta 20 dakikalık kısa bir toplantı yapabilir miyiz? Size uygun saatleri paylaşırsanız ayarlarım.\n\nİyi çalışmalar,", "Hi,\n\nCould we have a short 20-minute call this week to discuss this? If you share times that suit you, I'll set it up.\n\nBest regards,"), "eposta"),
+            (L("Teşekkür", "Thank you"), L("Merhaba,\n\nDönüşünüz ve ayırdığınız zaman için çok teşekkürler. Konuyla ilgili sorunuz olursa memnuniyetle yardımcı olurum.\n\nSevgiler,", "Hi,\n\nThank you for getting back to me and for your time. If you have any questions about this, I'm happy to help.\n\nBest wishes,"), "eposta"),
+            ("Takip", L("Merhaba,\n\nGeçen mesajımı hatırlatmak istedim; uygun olduğunuzda dönüş yapabilirseniz sevinirim.\n\nİyi çalışmalar,", "Hi,\n\nI wanted to follow up on my last message; I'd be glad to hear back when it suits you.\n\nBest regards,"), "eposta"),
         ]
         for s in seeds { db.run("INSERT INTO templates(title,body,cat) VALUES(?,?,?)", [s.0, s.1, s.2]) }
     }

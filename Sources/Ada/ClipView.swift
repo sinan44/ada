@@ -3,6 +3,7 @@ import ImageIO
 
 enum ClipTab: String, CaseIterable {
     case session = "Bu oturum", persistent = "Kalıcı"
+    var label: String { self == .session ? L("Bu oturum", "Session") : L("Kalıcı", "Permanent") }
 }
 
 struct ClipView: View {
@@ -14,14 +15,14 @@ struct ClipView: View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Picker("", selection: $tab) {
-                    ForEach(ClipTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(ClipTab.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
             }
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                TextField("Ara (görsellerdeki yazı dahil)", text: $store.query)
+                TextField(L("Ara (görsellerdeki yazı dahil)", "Search (including text in images)"), text: $store.query)
                     .textFieldStyle(.plain).font(.system(size: 12)).focused($searchFocus)
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -29,7 +30,7 @@ struct ClipView: View {
                 }
                 if tab == .session {
                     Button { store.clearSession() } label: { Image(systemName: "trash") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).help("Oturum geçmişini temizle")
+                        .buttonStyle(.plain).foregroundStyle(.secondary).help(L("Oturum geçmişini temizle", "Clear session history"))
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
@@ -65,7 +66,7 @@ struct ClipView: View {
     func itemList(_ items: [ClipItem], persistentTab: Bool) -> some View {
         Group {
             if items.isEmpty {
-                Text(persistentTab ? (store.selectedGroup != nil || !store.query.isEmpty) ? "Burada öğe yok." : "Kalıcı hafızada öğe yok.\nBu oturum sekmesinde 📌 ile ekle." : "Henüz kopyalanan bir şey yok.")
+                Text(persistentTab ? (store.selectedGroup != nil || !store.query.isEmpty) ? L("Burada öğe yok.", "No items here.") : L("Kalıcı hafızada öğe yok.\nBu oturum sekmesinde 📌 ile ekle.", "No items in permanent memory.\nAdd with 📌 in the Session tab.") : L("Henüz kopyalanan bir şey yok.", "Nothing copied yet."))
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -97,7 +98,7 @@ struct ClipRow: View {
             leading
             VStack(alignment: .leading, spacing: 2) {
                 if renaming {
-                    TextField("Ad (boş = otomatik)", text: $newName).textFieldStyle(.roundedBorder).font(.system(size: 12))
+                    TextField(L("Ad (boş = otomatik)", "Name (empty = automatic)"), text: $newName).textFieldStyle(.roundedBorder).font(.system(size: 12))
                         .focused($nameFocus)
                         .onSubmit { store.rename(item, to: newName); renaming = false }
                         .onExitCommand { renaming = false }
@@ -111,21 +112,21 @@ struct ClipRow: View {
                     if hover {
                         Button { PreviewHub.shared.hover(item, on: false); AskHub.open?(item) } label: {
                             Image(systemName: "bubble.left.and.text.bubble.right")
-                        }.help("Sor: bu öğeyle bir yapay zekâya soru sor")
+                        }.help(L("Sor: bu öğeyle bir yapay zekâya soru sor", "Ask: ask an AI about this item"))
                     }
                     if !persistentTab {
                         Button { store.persist(item) } label: {
                             Image(systemName: item.persistent ? "pin.fill" : "pin")
-                        }.help(item.persistent ? "Kalıcıda" : "Kalıcı hafızaya al").disabled(item.persistent)
+                        }.help(item.persistent ? L("Kalıcıda", "Already permanent") : L("Kalıcı hafızaya al", "Save to permanent memory")).disabled(item.persistent)
                     }
                     if hover && persistentTab {
                         Button { newName = item.name; renaming = true; nameFocus = true } label: { Image(systemName: "pencil") }
-                            .help("Yeniden adlandır")
+                            .help(L("Yeniden adlandır", "Rename"))
                     }
                     if hover {
                         Button { persistentTab ? store.removePersistent(item) : store.removeSession(item) } label: {
                             Image(systemName: "xmark")
-                        }.help("Sil")
+                        }.help(L("Sil", "Delete"))
                     }
                 }
                 .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
@@ -140,13 +141,13 @@ struct ClipRow: View {
         .onDrag { provider }
         .contextMenu {
             if persistentTab, let d = item.dbID {
-                Button("Yeniden adlandır") { newName = item.name; renaming = true; DispatchQueue.main.async { nameFocus = true } }
-                Menu("Gruba taşı") {
+                Button(L("Yeniden adlandır", "Rename")) { newName = item.name; renaming = true; DispatchQueue.main.async { nameFocus = true } }
+                Menu(L("Gruba taşı", "Move to group")) {
                     ForEach(store.groups) { g in Button(g.name) { store.move(dbID: d, toGroup: g.id) }.disabled(item.groupID == g.id) }
-                    if item.groupID != 0 { Divider(); Button("Gruptan çıkar") { store.move(dbID: d, toGroup: 0) } }
+                    if item.groupID != 0 { Divider(); Button(L("Gruptan çıkar", "Remove from group")) { store.move(dbID: d, toGroup: 0) } }
                 }.disabled(store.groups.isEmpty)
                 Divider()
-                Button("Sil") { store.removePersistent(item) }
+                Button(L("Sil", "Delete")) { store.removePersistent(item) }
             }
         }
     }
@@ -179,8 +180,9 @@ struct ClipRow: View {
         let f = DateFormatter(); f.dateFormat = "HH:mm"
         let t = f.string(from: item.date)
         let src = item.source
-        if src.isEmpty { return "Görsel · \(t)" }
-        if src == "Ekran görüntüsü" { return "Ekran görüntüsü · \(t)" }
+        if src.isEmpty { return L("Görsel", "Image") + " · \(t)" }
+        if src == "Ekran görüntüsü" { return L("Ekran görüntüsü", "Screenshot") + " · \(t)" }
+        if !Lang.isTR { return "Image from \(src) · \(t)" }
         // Türkçe ek uyumu: -den/-dan/-ten/-tan
         let low = src.lowercased()
         let back = Set("aıou"), front = Set("eiöü")
@@ -191,7 +193,7 @@ struct ClipRow: View {
     }
 
     var meta: String {
-        let f = RelativeDateTimeFormatter(); f.unitsStyle = .short; f.locale = Locale(identifier: "tr_TR")
+        let f = RelativeDateTimeFormatter(); f.unitsStyle = .short; f.locale = Locale(identifier: Lang.isTR ? "tr_TR" : "en_US")
         return [item.source, f.localizedString(for: item.date, relativeTo: Date())].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -239,13 +241,13 @@ struct TemplatesView: View {
             if adding {
                 VStack(spacing: 5) {
                     HStack {
-                        TextField("Başlık", text: $title).textFieldStyle(.roundedBorder)
-                        Picker("", selection: $cat) { Text("Prompt").tag("prompt"); Text("E-posta").tag("eposta") }
+                        TextField(L("Başlık", "Title"), text: $title).textFieldStyle(.roundedBorder)
+                        Picker("", selection: $cat) { Text("Prompt").tag("prompt"); Text(L("E-posta", "Email")).tag("eposta") }
                             .labelsHidden().frame(width: 90)
                     }
                     TextEditor(text: $body_).font(.system(size: 12)).scrollContentBackground(.hidden)
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6)).frame(height: 70)
-                    Button(editID == nil ? "Kaydet" : "Güncelle") {
+                    Button(editID == nil ? L("Kaydet", "Save") : L("Güncelle", "Update")) {
                         if let id = editID { store.updateTemplate(Template(id: id, title: title, body: body_, cat: cat)) }
                         else { store.addTemplate(title: title, body: body_, cat: cat) }
                         title = ""; body_ = ""; editID = nil; adding = false
@@ -281,8 +283,8 @@ struct TemplateRow: View {
             Spacer(minLength: 0)
             if hover {
                 HStack(spacing: 8) {
-                    Button(action: onEdit) { Image(systemName: "pencil") }.help("Düzenle")
-                    Button { store.removeTemplate(t) } label: { Image(systemName: "xmark") }.help("Sil")
+                    Button(action: onEdit) { Image(systemName: "pencil") }.help(L("Düzenle", "Edit"))
+                    Button { store.removeTemplate(t) } label: { Image(systemName: "xmark") }.help(L("Sil", "Delete"))
                 }
                 .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
             }
@@ -365,7 +367,7 @@ struct GroupBar: View {
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 5) {
-                chip("Tümü", selected: store.selectedGroup == nil) { store.selectedGroup = nil }
+                chip(L("Tümü", "All"), selected: store.selectedGroup == nil) { store.selectedGroup = nil }
                     .onDrop(of: ["com.ada.clipid"], isTargeted: nil) { drop($0, 0) }   // Tümü'ne bırak = gruptan çıkar
                 ForEach(store.groups) { g in
                     if editing == g.id {
@@ -374,8 +376,8 @@ struct GroupBar: View {
                         chip(g.name, selected: store.selectedGroup == g.id) { store.selectedGroup = g.id }
                             .onDrop(of: ["com.ada.clipid"], isTargeted: nil) { drop($0, g.id) }
                             .contextMenu {
-                                Button("Yeniden adlandır") { text = g.name; editing = g.id; DispatchQueue.main.async { focus = true } }
-                                Button("Grubu sil (öğeler kalır)") { store.removeGroup(g) }
+                                Button(L("Yeniden adlandır", "Rename")) { text = g.name; editing = g.id; DispatchQueue.main.async { focus = true } }
+                                Button(L("Grubu sil (öğeler kalır)", "Delete group (items stay)")) { store.removeGroup(g) }
                             }
                     }
                 }
@@ -384,7 +386,7 @@ struct GroupBar: View {
                     Button { text = ""; adding = true; DispatchQueue.main.async { focus = true } } label: {
                         Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).padding(.horizontal, 7).padding(.vertical, 4)
                             .background(.white.opacity(0.08), in: Capsule())
-                    }.buttonStyle(.plain).help("Yeni grup")
+                    }.buttonStyle(.plain).help(L("Yeni grup", "New group"))
                 }
             }
         }.scrollIndicators(.never).frame(height: 24)
@@ -399,7 +401,7 @@ struct GroupBar: View {
     }
 
     func field(_ commit: @escaping () -> Void) -> some View {
-        TextField("Grup adı", text: $text).textFieldStyle(.roundedBorder).font(.system(size: 11)).frame(width: 100)
+        TextField(L("Grup adı", "Group name"), text: $text).textFieldStyle(.roundedBorder).font(.system(size: 11)).frame(width: 100)
             .focused($focus).onSubmit(commit)
             .onExitCommand { adding = false; editing = nil }
     }
@@ -423,15 +425,15 @@ struct TemplatesPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Şablonlar").font(.system(size: 13, weight: .semibold))
+                Text(L("Şablonlar", "Templates")).font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button { adding.toggle(); if !adding { NotificationCenter.default.post(name: .adaTplReset, object: nil) } } label: {
                     Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 18))
-                }.buttonStyle(.plain).help("Yeni şablon ekle")
+                }.buttonStyle(.plain).help(L("Yeni şablon ekle", "Add new template"))
             }
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                TextField("Şablon ara", text: $store.query).textFieldStyle(.plain).font(.system(size: 12))
+                TextField(L("Şablon ara", "Search templates"), text: $store.query).textFieldStyle(.plain).font(.system(size: 12))
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }

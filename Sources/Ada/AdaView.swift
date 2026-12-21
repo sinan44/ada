@@ -5,7 +5,7 @@ enum Theme: String, CaseIterable {
     var name: String {
         switch self {
         case .aurora: "Aurora"
-        case .gunbatimi: "Gün batımı"
+        case .gunbatimi: L("Gün batımı", "Sunset")
         case .okyanus: "Okyanus"
         case .orman: "Orman"
         case .klasik: "Klasik"
@@ -269,16 +269,16 @@ struct RequestPill: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(r.tool) · izin isteği\(r.title.isEmpty ? "" : ": " + r.title)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text("\(r.tool) · \(L("izin isteği", "permission request"))\(r.title.isEmpty ? "" : ": " + r.title)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 if more > 0 { Text("+\(more)").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
             }
             Text(r.detail.isEmpty ? " " : r.detail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
                 .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                Button { onAnswer(false) } label: { Text("Reddet").frame(maxWidth: .infinity) }
+                Button { onAnswer(false) } label: { Text(L("Reddet", "Deny")).frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered).tint(.gray)
-                Button { onAnswer(true) } label: { Text("İzin ver").frame(maxWidth: .infinity) }
+                Button { onAnswer(true) } label: { Text(L("İzin ver", "Allow")).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).tint(theme.colors[1])
             }.controlSize(.small)
         }

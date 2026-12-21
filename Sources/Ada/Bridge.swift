@@ -177,12 +177,12 @@ enum HookInstaller {
         var root: [String: Any] = [:]
         if fm.fileExists(atPath: p) {
             guard let d = fm.contents(atPath: p), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
-                return "!settings.json okunamadı; dokunulmadı."
+                return L("!settings.json okunamadı; dokunulmadı.", "!Could not read settings.json; left untouched.")
             }
             root = o
             let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss-SSS"
             let bak = p + ".ada-yedek-" + f.string(from: Date())
-            do { try fm.copyItem(atPath: p, toPath: bak) } catch { return "!Yedek alınamadı; dokunulmadı." }
+            do { try fm.copyItem(atPath: p, toPath: bak) } catch { return L("!Yedek alınamadı; dokunulmadı.", "!Could not make a backup; left untouched.") }
         } else {
             try? fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         }
@@ -202,7 +202,7 @@ enum HookInstaller {
         }
         if hooks.isEmpty { root.removeValue(forKey: "hooks") } else { root["hooks"] = hooks }
         guard let out = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
-              (try? out.write(to: URL(fileURLWithPath: p), options: .atomic)) != nil else { return "!settings.json yazılamadı." }
-        return remove ? "Claude Code bağlantısı kaldırıldı." : "Claude Code bağlandı. Yeni oturumlarda geçerli."
+              (try? out.write(to: URL(fileURLWithPath: p), options: .atomic)) != nil else { return L("!settings.json yazılamadı.", "!Could not write settings.json.") }
+        return remove ? L("Claude Code bağlantısı kaldırıldı.", "Claude Code connection removed.") : L("Claude Code bağlandı. Yeni oturumlarda geçerli.", "Claude Code connected. Applies to new sessions.")
     }
 }

@@ -41,7 +41,7 @@ final class Dictation: ObservableObject {
             AVCaptureDevice.requestAccess(for: .audio) { ok in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        guard st == .authorized, ok else { self.error = "Mikrofon / Konuşma tanıma izni gerekli"; return }
+                        guard st == .authorized, ok else { self.error = L("Mikrofon / Konuşma tanıma izni gerekli", "Microphone / Speech Recognition permission needed"); return }
                         self.begin(base: base, update: update)
                     }
                 }
@@ -50,15 +50,15 @@ final class Dictation: ObservableObject {
     }
 
     private func begin(base: String, update: @escaping (String) -> Void) {
-        guard let rec = SFSpeechRecognizer(locale: Locale.current), rec.isAvailable else { error = "Bu dil için dikte yok"; return }
-        guard rec.supportsOnDeviceRecognition else { error = "Cihaz üstü dikte bu dilde kurulu değil (Sistem Ayarları › Klavye › Dikte)"; return }
+        guard let rec = SFSpeechRecognizer(locale: Locale.current), rec.isAvailable else { error = L("Bu dil için dikte yok", "Dictation is not available for this language"); return }
+        guard rec.supportsOnDeviceRecognition else { error = L("Cihaz üstü dikte bu dilde kurulu değil (Sistem Ayarları › Klavye › Dikte)", "On-device dictation is not installed for this language (System Settings › Keyboard › Dictation)"); return }
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.requiresOnDeviceRecognition = true; r.shouldReportPartialResults = true
         req = r
         let inp = engine.inputNode
         inp.installTap(onBus: 0, bufferSize: 2048, format: inp.outputFormat(forBus: 0)) { buf, _ in r.append(buf) }
         engine.prepare()
-        do { try engine.start() } catch { self.error = "Mikrofon açılamadı"; stop(); return }
+        do { try engine.start() } catch { self.error = L("Mikrofon açılamadı", "Could not open the microphone"); stop(); return }
         listening = true
         let sep = base.isEmpty || base.hasSuffix(" ") || base.hasSuffix("\n") ? "" : " "
         task = rec.recognitionTask(with: r) { res, err in
@@ -114,12 +114,12 @@ struct MiniView: View {
                 Image(nsImage: t).resizable().scaledToFill().frame(width: 46, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
             }
-            Button(action: onAsk) { Label("Sor", systemImage: "bubble.left.and.text.bubble.right") }
+            Button(action: onAsk) { Label(L("Sor", "Ask"), systemImage: "bubble.left.and.text.bubble.right") }
                 .buttonStyle(.borderedProminent).controlSize(.small)
-            Button(action: onKeep) { Label("Kalıcıya al", systemImage: "pin") }
+            Button(action: onKeep) { Label(L("Kalıcıya al", "Keep"), systemImage: "pin") }
                 .buttonStyle(.bordered).controlSize(.small)
             Button(action: onOCR) { Image(systemName: "text.viewfinder") }
-                .buttonStyle(.bordered).controlSize(.small).help("Yazıya çevir (panoya kopyalanır)").disabled(m.busy)
+                .buttonStyle(.bordered).controlSize(.small).help(L("Yazıya çevir (panoya kopyalanır)", "Convert to text (copied to clipboard)")).disabled(m.busy)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Color.black.opacity(0.95))
@@ -257,7 +257,7 @@ final class ShotController {
     private func keep() {
         closePanel()
         Task {
-            if let it = await sessionItem() { clip.persist(it) } else { onDone?("Kaydedilemedi") }
+            if let it = await sessionItem() { clip.persist(it) } else { onDone?(L("Kaydedilemedi", "Could not save")) }
         }
     }
 
@@ -268,9 +268,9 @@ final class ShotController {
         Task.detached {
             let t = ClipStore.recognize(path: p).trimmingCharacters(in: .whitespacesAndNewlines)
             await MainActor.run {
-                if t.isEmpty { self.onDone?("Görselde yazı bulunamadı"); return }
+                if t.isEmpty { self.onDone?(L("Görselde yazı bulunamadı", "No text found in the image")); return }
                 self.clip.copyText(t)
-                self.onDone?("Yazı panoya kopyalandı")
+                self.onDone?(L("Yazı panoya kopyalandı", "Text copied to the clipboard"))
             }
         }
     }
@@ -295,7 +295,7 @@ enum Delivery {
         Log.w("deliver \(ai.name) AX=\(AXIsProcessTrusted())")
         guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) else {
             if !opened { opened = true; NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
-            return "Erişilebilirlik izni yok: Ayarlar'da Ada'yı aç (varsa kapat-aç), sonra tekrar dene"
+            return L("Erişilebilirlik izni yok: Ayarlar'da Ada'yı aç (varsa kapat-aç), sonra tekrar dene", "No Accessibility permission: enable Ada in Settings (toggle off/on if it is already on), then try again")
         }
         let ws = NSWorkspace.shared
         let useApp = Prefs.openMode(ai) == "app" && !ai.bundle.isEmpty && ws.urlForApplication(withBundleIdentifier: ai.bundle) != nil
@@ -313,7 +313,7 @@ enum Delivery {
             if ws.frontmostApplication?.bundleIdentifier == want { ok = true; break }
         }
         Log.w("önde: \(ok) frontmost=\(ws.frontmostApplication?.bundleIdentifier ?? "-") want=\(want)")
-        guard ok else { return "\(ai.name) öne gelmedi; yapıştırılmadı" }
+        guard ok else { return L("\(ai.name) öne gelmedi; yapıştırılmadı", "\(ai.name) did not come to the front; nothing was pasted") }
         if useApp { try? await Task.sleep(for: .seconds(0.8)) }
         else {
             // Site yüklenip giriş kutusu odaklanana kadar bekle (en çok 15 sn); sayfa erişilebilirliği açılır.
@@ -323,7 +323,7 @@ enum Delivery {
             if !got { try? await Task.sleep(for: .seconds(2)) }
             focusedInput = got
         }
-        guard ws.frontmostApplication?.bundleIdentifier == want else { return "Odak değişti; yapıştırılmadı" }
+        guard ws.frontmostApplication?.bundleIdentifier == want else { return L("Odak değişti; yapıştırılmadı", "Focus changed; nothing was pasted") }
         if let imagePath, let data = try? Data(contentsOf: URL(fileURLWithPath: imagePath)) {
             let pb = NSPasteboard.general; pb.clearContents(); pb.setData(data, forType: .png); clip.syncChangeCount()
             paste(); try? await Task.sleep(for: .seconds(1.2))
@@ -334,7 +334,7 @@ enum Delivery {
         }
         if !useApp, !focusedInput {
             let pb = NSPasteboard.general; pb.clearContents(); pb.setString(text, forType: .string); clip.syncChangeCount()
-            return "Giriş kutusu bulunamadı: metin panoda, sayfaya tıklayıp ⌘V ile yapıştır"
+            return L("Giriş kutusu bulunamadı: metin panoda, sayfaya tıklayıp ⌘V ile yapıştır", "Input box not found: the text is on the clipboard, click the page and paste with ⌘V")
         }
         return nil
     }

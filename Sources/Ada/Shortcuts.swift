@@ -78,7 +78,7 @@ final class ShortcutStore: ObservableObject {
 
     private func save() {
         do { try JSONEncoder().encode(items).write(to: file, options: .atomic) }
-        catch { onToast?("Kısayollar kaydedilemedi: \(error.localizedDescription)"); Log.w("kısayol kayıt hatası: \(error)") }
+        catch { onToast?(L("Kısayollar kaydedilemedi: \(error.localizedDescription)", "Could not save shortcuts: \(error.localizedDescription)")); Log.w("kısayol kayıt hatası: \(error)") }
     }
 
     /// Yer imini çözer: taşınmış/yeniden adlandırılmışsa yolu günceller. nil → bulunamadı.
@@ -114,7 +114,7 @@ final class ShortcutStore: ObservableObject {
             Log.w("kısayol eklendi: \(p) → \(ShortcutSource.detect(p).title)")
         }
         if added > 0 { save() }
-        onToast?(added > 0 ? "\(added) kısayol eklendi" : (dup > 0 ? "Zaten ekli" : "Eklenemedi"))
+        onToast?(added > 0 ? L("\(added) kısayol eklendi", "\(added) shortcuts added") : (dup > 0 ? "Zaten ekli" : "Eklenemedi"))
     }
 
     /// Bulut kök klasörlerine anlamlı ad (ör. "GoogleDrive-a@b.com" → "Google Drive · a@b.com").
@@ -130,7 +130,7 @@ final class ShortcutStore: ObservableObject {
 
     func open(_ s: Shortcut) {
         guard let i = items.firstIndex(of: s), let u = resolve(i) else {
-            onToast?("Bulunamadı: \(s.name) (silinmiş veya taşınmış)"); Log.w("kısayol yok: \(s.path)"); return
+            onToast?(L("Bulunamadı: \(s.name) (silinmiş veya taşınmış)", "Not found: \(s.name) (deleted or moved)")); Log.w("kısayol yok: \(s.path)"); return
         }
         let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }
         var isDir: ObjCBool = false
@@ -164,7 +164,7 @@ final class ShortcutStore: ObservableObject {
     func pick() {
         let p = NSOpenPanel()
         p.canChooseFiles = true; p.canChooseDirectories = true; p.allowsMultipleSelection = true
-        p.prompt = "Ekle"; p.message = "Kısayol olarak eklenecek klasör veya dosyaları seç"
+        p.prompt = "Ekle"; p.message = L("Kısayol olarak eklenecek klasör veya dosyaları seç", "Choose folders or files to add as shortcuts")
         p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in
@@ -179,7 +179,7 @@ final class ShortcutStore: ObservableObject {
         for p in ps {
             _ = p.loadObject(ofClass: URL.self) { url, err in
                 DispatchQueue.main.async {
-                    if let url { self.add([url]) } else { self.onToast?("Bırakılan öğe okunamadı"); Log.w("drop hata: \(String(describing: err))") }
+                    if let url { self.add([url]) } else { self.onToast?(L("Bırakılan öğe okunamadı", "Could not read the dropped item")); Log.w("drop hata: \(String(describing: err))") }
                 }
             }
         }
@@ -195,8 +195,8 @@ struct ShortcutsView: View {
             if store.items.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "folder.badge.plus").font(.system(size: 26)).foregroundStyle(.secondary)
-                    Text("Klasör veya dosya ekle").font(.system(size: 12, weight: .medium))
-                    Text("Finder'dan buraya (ya da adanın üstüne) sürükle\nveya + ile seç. Mac, iCloud, Google Drive, OneDrive,\nDropbox ve Box otomatik gruplanır.")
+                    Text(L("Klasör veya dosya ekle", "Add a folder or file")).font(.system(size: 12, weight: .medium))
+                    Text(L("Finder'dan buraya (ya da adanın üstüne) sürükle\nveya + ile seç. Mac, iCloud, Google Drive, OneDrive,\nDropbox ve Box otomatik gruplanır.", "Drag from Finder to here (or onto the island)\nor pick with +. Mac, iCloud, Google Drive, OneDrive,\nDropbox and Box are grouped automatically."))
                         .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -242,15 +242,15 @@ struct ShortcutRow: View {
             Image(nsImage: Self.icon(s.path, exists)).resizable().frame(width: 22, height: 22)
             VStack(alignment: .leading, spacing: 1) {
                 Text(s.name).font(.system(size: 12)).lineLimit(1)
-                Text(exists ? Self.short(s.path) : "Bulunamadı (silinmiş veya taşınmış)")
+                Text(exists ? Self.short(s.path) : L("Bulunamadı (silinmiş veya taşınmış)", "Not found (deleted or moved)"))
                     .font(.system(size: 10)).foregroundStyle(exists ? .white.opacity(0.45) : .orange).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
             if hover {
                 HStack(spacing: 8) {
-                    Button { store.move(s, up: true) } label: { Image(systemName: "chevron.up") }.help("Yukarı")
-                    Button { store.move(s, up: false) } label: { Image(systemName: "chevron.down") }.help("Aşağı")
-                    Button { store.remove(s) } label: { Image(systemName: "xmark") }.help("Kısayolu kaldır")
+                    Button { store.move(s, up: true) } label: { Image(systemName: "chevron.up") }.help(L("Yukarı", "Up"))
+                    Button { store.move(s, up: false) } label: { Image(systemName: "chevron.down") }.help(L("Aşağı", "Down"))
+                    Button { store.remove(s) } label: { Image(systemName: "xmark") }.help(L("Kısayolu kaldır", "Remove shortcut"))
                 }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
             }
         }
@@ -273,10 +273,10 @@ struct ShortcutsPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Kısayollar").font(.system(size: 13, weight: .semibold))
+                Text(L("Kısayollar", "Shortcuts")).font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Button { store.pick() } label: { Image(systemName: "plus.circle.fill").font(.system(size: 18)) }
-                    .buttonStyle(.plain).help("Klasör veya dosya ekle (Ada yalnızca okur, değiştirmez)")
+                    .buttonStyle(.plain).help(L("Klasör veya dosya ekle (Ada yalnızca okur, değiştirmez)", "Add a folder or file (Ada only reads, never changes)"))
             }
             ShortcutsView(store: store)
         }

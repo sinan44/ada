@@ -5,7 +5,7 @@ import SwiftUI
 
 enum SelAction: CaseIterable {
     case ask, translate, fix, summarize
-    var title: String { (Lang.isTR ? ["Claude'a sor", "Çevir", "Düzelt", "Özetle"] : ["Ask Claude", "Translate", "Fix", "Summarize"])[SelAction.allCases.firstIndex(of: self)!] }
+    var title: String { (Lang.isTR ? ["Claude'a sor", L("Çevir", "Translate"), L("Düzelt", "Fix"), L("Özetle", "Summarize")] : ["Ask Claude", "Translate", "Fix", "Summarize"])[SelAction.allCases.firstIndex(of: self)!] }
     var icon: String { ["questionmark.bubble", "character.bubble", "checkmark.circle", "text.alignleft"][SelAction.allCases.firstIndex(of: self)!] }
     /// Özetle her zaman Gemini; Claude'a sor her zaman Claude; diğerleri seçili varsayılan yapay zekâ.
     var target: AI { self == .summarize ? .gemini : self == .ask ? .claude : Prefs.target }
@@ -13,10 +13,10 @@ enum SelAction: CaseIterable {
     var prompt: String {
         if Lang.isTR {
             switch self {
-            case .ask: return "Şu metin hakkında yardımcı ol (Türkçe cevap ver):"
-            case .translate: return "Aşağıdaki metni Türkçeye çevir (zaten Türkçeyse İngilizceye). Sadece çeviriyi yaz:"
-            case .fix: return "Aşağıdaki metnin yazım ve dil bilgisi hatalarını düzelt, anlamı ve tonu koru. Sadece düzeltilmiş metni yaz:"
-            case .summarize: return "Aşağıdaki metni Türkçe olarak kısa ve net özetle:"
+            case .ask: return L("Şu metin hakkında yardımcı ol (Türkçe cevap ver):", "Help me with the following text (answer in English):")
+            case .translate: return L("Aşağıdaki metni Türkçeye çevir (zaten Türkçeyse İngilizceye). Sadece çeviriyi yaz:", "Translate the following text into English (into Turkish if it is already English). Write only the translation:")
+            case .fix: return L("Aşağıdaki metnin yazım ve dil bilgisi hatalarını düzelt, anlamı ve tonu koru. Sadece düzeltilmiş metni yaz:", "Fix the spelling and grammar of the following text, keeping the meaning and tone. Write only the corrected text:")
+            case .summarize: return L("Aşağıdaki metni Türkçe olarak kısa ve net özetle:", "Summarize the following text briefly and clearly in English:")
             }
         }
         switch self {
@@ -68,14 +68,14 @@ final class SelectionController {
     func begin() {
         guard !busy else { return }
         guard AXIsProcessTrusted() else {
-            onDone?("Erişilebilirlik izni yok: Ayarlar'da Ada'yı aç"); Log.w("sel: AX yok"); return
+            onDone?(L("Erişilebilirlik izni yok: Ayarlar'da Ada'yı aç", "No Accessibility permission: enable Ada in Settings")); Log.w("sel: AX yok"); return
         }
         close(); busy = true
         Task {
             let t = await Self.selectedText(clip: clip)
             busy = false
             Log.w("sel: \(t?.count ?? 0) karakter")
-            guard let t, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { onDone?("Seçili metin yok"); return }
+            guard let t, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { onDone?(L("Seçili metin yok", "No text selected")); return }
             show(t)
         }
     }
@@ -142,7 +142,7 @@ final class SelectionController {
         Task {
             let err = await Delivery.deliver(ai: a.target, imagePath: nil, text: a.prompt + "\n\n" + text, clip: clip)
             Log.w("sel sonuç: \(err ?? "ok")")
-            onDone?(err ?? "Yapıştırıldı: \(a.target.name)")
+            onDone?(err ?? L("Yapıştırıldı: \(a.target.name)", "Pasted: \(a.target.name)"))
         }
     }
 }

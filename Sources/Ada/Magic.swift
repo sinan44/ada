@@ -26,7 +26,7 @@ enum MagicKind {
     }
     var label: String {
         switch self {
-        case .image: "Görsel"; case .pdf: "PDF"; case .word: "Word belgesi"; case .sheet: "Excel tablosu"
+        case .image: L("Görsel", "Image"); case .pdf: "PDF"; case .word: "Word belgesi"; case .sheet: "Excel tablosu"
         case .slides: "PowerPoint sunumu"; case .pages: "Pages belgesi"; case .numbers: "Numbers tablosu"
         case .keynote: "Keynote sunumu"; case .other: "Desteklenmeyen dosya"
         }
@@ -44,12 +44,13 @@ enum MagicEngine {
     static func compressBlock(_ u: URL, _ k: MagicKind) -> String? {
         switch k {
         case .image, .pdf: return nil
-        case .other: return "Bu dosya türü desteklenmiyor."
+        case .other: return L("Bu dosya türü desteklenmiyor.", "This file type is not supported.")
         default:
             if isOOXML(u) { return nil }
-            if [.pages, .numbers, .keynote].contains(k) { return "Pages/Numbers/Keynote dosyaları içlerindeki sağlama bilgisi yüzünden dışarıdan küçültülürse bozulabilir; bu yüzden Ada dokunmaz. Önce PDF'e aktarıp PDF'i sıkıştırabilirsin (\"Seç\" → Dosya oluştur)."
+            if [.pages, .numbers, .keynote].contains(k) { return L("Pages/Numbers/Keynote dosyaları içlerindeki sağlama bilgisi yüzünden dışarıdan küçültülürse bozulabilir; bu yüzden Ada dokunmaz. Önce PDF'e aktarıp PDF'i sıkıştırabilirsin (\"Seç\" → Dosya oluştur).", "Pages/Numbers/Keynote files can break if shrunk from outside because of their internal integrity data, so Ada leaves them alone. You can export to PDF first and compress the PDF (\"Select\" → Create file).")
             }
-            return "Eski \(u.pathExtension.uppercased()) biçimi güvenle küçültülemez. Dosyayı .\(k == .word ? "docx" : k == .sheet ? "xlsx" : "pptx") olarak kaydedip tekrar dene."
+            let ne = k == .word ? "docx" : k == .sheet ? "xlsx" : "pptx"
+            return L("Eski \(u.pathExtension.uppercased()) biçimi güvenle küçültülemez. Dosyayı .\(ne) olarak kaydedip tekrar dene.", "The old \(u.pathExtension.uppercased()) format can't be shrunk safely. Save the file as .\(ne) and try again.")
         }
     }
 
@@ -66,12 +67,12 @@ enum MagicEngine {
     static func selectBlock(_ k: MagicKind) -> String? {
         switch k {
         case .pdf: return nil
-        case .image, .other: return "Bu dosya türünde sayfa seçilemez."
+        case .image, .other: return L("Bu dosya türünde sayfa seçilemez.", "Pages can't be selected for this file type.")
         default:
             if let c = converterApp(k), installed(c.bundle) { return nil }
             if k == .word { return nil }   // Pages yoksa yerel metin dönüştürücü
             let n = converterApp(k)?.name ?? "Pages/Numbers/Keynote"
-            return "Bu biçimi PDF'e çevirmek için macOS'ta \(n) kurulu olmalı (App Store'dan ücretsiz). Kurulu değil, bu yüzden sayfa seçilemiyor."
+            return L("Bu biçimi PDF'e çevirmek için macOS'ta \(n) kurulu olmalı (App Store'dan ücretsiz). Kurulu değil, bu yüzden sayfa seçilemiyor.", "To convert this format to PDF, \(n) must be installed on macOS (free from the App Store). It isn't installed, so pages can't be selected.")
         }
     }
 
@@ -116,10 +117,10 @@ enum MagicEngine {
 
     /// Yönü düzeltilmiş görsel; en uzun kenar `maxPixel` ile sınırlanır.
     static func loadImage(_ u: URL, maxPixel: Int) throws -> CGImage {
-        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil) else { throw MagicError("Görsel okunamadı.") }
+        guard let s = CGImageSourceCreateWithURL(u as CFURL, nil) else { throw MagicError(L("Görsel okunamadı.", "Could not read the image.")) }
         let o: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                   kCGImageSourceThumbnailMaxPixelSize: maxPixel]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary) else { throw MagicError("Görsel çözülemedi.") }
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary) else { throw MagicError(L("Görsel çözülemedi.", "Could not decode the image.")) }
         return cg
     }
 
@@ -158,10 +159,10 @@ enum MagicEngine {
 
     /// Görseli JPEG olarak küçültür. targetBytes verilirse kaliteyi (gerekirse boyutu) ona göre ayarlar.
     static func compressImage(_ u: URL, quality: Double, targetBytes: Int?) throws -> Data {
-        guard let (pw, ph) = pixelSize(u) else { throw MagicError("Görsel okunamadı.") }
+        guard let (pw, ph) = pixelSize(u) else { throw MagicError(L("Görsel okunamadı.", "Could not read the image.")) }
         var cg = try loadImage(u, maxPixel: max(pw, ph))
         guard let tb = targetBytes else {
-            guard let d = encode(cg, type: .jpeg, quality: quality) else { throw MagicError("Görsel yazılamadı.") }
+            guard let d = encode(cg, type: .jpeg, quality: quality) else { throw MagicError(L("Görsel yazılamadı.", "Could not write the image.")) }
             return d
         }
         for _ in 0..<4 {
@@ -170,7 +171,7 @@ enum MagicEngine {
                 // en düşük kalitede bile büyük: boyutu küçült
                 let k = max(0.4, min(0.9, (Double(tb) / Double(d.count)).squareRoot() * 0.95))
                 let nw = max(16, Int(Double(cg.width) * k)), nh = max(16, Int(Double(cg.height) * k))
-                guard let r = resized(cg, w: nw, h: nh) else { throw MagicError("Görsel küçültülemedi.") }
+                guard let r = resized(cg, w: nw, h: nh) else { throw MagicError(L("Görsel küçültülemedi.", "Could not shrink the image.")) }
                 cg = r; continue
             } else { best = encode(cg, type: .jpeg, quality: lo) }
             for _ in 0..<7 {
@@ -179,18 +180,18 @@ enum MagicEngine {
             }
             if let b = best { return b }
         }
-        throw MagicError("Hedef boyuta ulaşılamadı; daha büyük bir hedef dene.")
+        throw MagicError(L("Hedef boyuta ulaşılamadı; daha büyük bir hedef dene.", "Could not reach the target size; try a larger target."))
     }
 
     /// Pikselleri değiştirir; JPEG/HEIC/diğer → JPEG, PNG/TIFF/GIF → PNG.
     static func resizeImage(_ u: URL, w: Int, h: Int) throws -> (Data, String) {
-        guard w >= 1, h >= 1, w <= 20000, h <= 20000 else { throw MagicError("Genişlik/yükseklik 1–20000 arasında olmalı.") }
+        guard w >= 1, h >= 1, w <= 20000, h <= 20000 else { throw MagicError(L("Genişlik/yükseklik 1–20000 arasında olmalı.", "Width/height must be between 1 and 20000.")) }
         let (pw, ph) = pixelSize(u) ?? (0, 0)
         let base = try loadImage(u, maxPixel: min(max(pw, ph), max(w, h)))   // küçültürken önce ImageIO ile ucuzca indir
-        guard let out = resized(base, w: w, h: h) else { throw MagicError("Görsel yeniden boyutlandırılamadı.") }
+        guard let out = resized(base, w: w, h: h) else { throw MagicError(L("Görsel yeniden boyutlandırılamadı.", "Could not resize the image.")) }
         let ext = u.pathExtension.lowercased()
         let png = ["png", "tif", "tiff", "gif", "bmp"].contains(ext)
-        guard let d = encode(out, type: png ? .png : .jpeg, quality: 0.9) else { throw MagicError("Görsel yazılamadı.") }
+        guard let d = encode(out, type: png ? .png : .jpeg, quality: 0.9) else { throw MagicError(L("Görsel yazılamadı.", "Could not write the image.")) }
         return (d, png ? "png" : "jpg")
     }
 
@@ -200,17 +201,17 @@ enum MagicEngine {
     static func pdfLight(_ doc: PDFDocument, out: URL) throws {
         let ok = doc.write(to: out, withOptions: [PDFDocumentWriteOption.saveImagesAsJPEGOption: true,
                                                   PDFDocumentWriteOption.optimizeImagesForScreenOption: true])
-        if !ok { throw MagicError("PDF yazılamadı.") }
+        if !ok { throw MagicError(L("PDF yazılamadı.", "Could not write the PDF.")) }
     }
 
     /// Güçlü: her sayfa düşük çözünürlüklü JPEG'e çevrilir (metin seçilemez olur).
     static func pdfStrong(_ doc: PDFDocument, out: URL, progress: @escaping (Int, Int) -> Void) throws {
         let n = doc.pageCount
-        guard n > 0 else { throw MagicError("PDF boş.") }
-        guard let ctx = CGContext(out as CFURL, mediaBox: nil, nil) else { throw MagicError("PDF yazılamadı.") }
+        guard n > 0 else { throw MagicError(L("PDF boş.", "The PDF is empty.")) }
+        guard let ctx = CGContext(out as CFURL, mediaBox: nil, nil) else { throw MagicError(L("PDF yazılamadı.", "Could not write the PDF.")) }
         let dpi: CGFloat = 110
         for i in 0..<n {
-            if Task.isCancelled { ctx.closePDF(); try? FileManager.default.removeItem(at: out); throw MagicError("İptal edildi.") }
+            if Task.isCancelled { ctx.closePDF(); try? FileManager.default.removeItem(at: out); throw MagicError(L("İptal edildi.", "Cancelled.")) }
             try autoreleasepool {
                 guard let page = doc.page(at: i) else { return }
                 let b = page.bounds(for: .mediaBox)
@@ -221,7 +222,7 @@ enum MagicEngine {
                       let jpg = encode(cg, type: .jpeg, quality: 0.55),
                       let prov = CGDataProvider(data: jpg as CFData),
                       let cj = CGImage(jpegDataProviderSource: prov, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
-                else { throw MagicError("Sayfa \(i + 1) işlenemedi.") }
+                else { throw MagicError(L("Sayfa \(i + 1) işlenemedi.", "Page \(i + 1) could not be processed.")) }
                 var box = CGRect(x: 0, y: 0, width: pw, height: ph)
                 ctx.beginPage(mediaBox: &box)
                 ctx.draw(cj, in: box)
@@ -235,10 +236,10 @@ enum MagicEngine {
     static func pdfExtract(_ doc: PDFDocument, pages: [Int], out: URL) throws {
         let nd = PDFDocument()
         for (k, i) in pages.enumerated() {
-            guard let p = doc.page(at: i)?.copy() as? PDFPage else { throw MagicError("Sayfa \(i + 1) okunamadı.") }
+            guard let p = doc.page(at: i)?.copy() as? PDFPage else { throw MagicError(L("Sayfa \(i + 1) okunamadı.", "Page \(i + 1) could not be read.")) }
             nd.insert(p, at: k)
         }
-        guard nd.write(to: out) else { throw MagicError("PDF yazılamadı.") }
+        guard nd.write(to: out) else { throw MagicError(L("PDF yazılamadı.", "Could not write the PDF.")) }
     }
 
     // MARK: OOXML (docx/xlsx/pptx)
@@ -258,7 +259,7 @@ enum MagicEngine {
         let work = newTemp(); try fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work) }
         let x = work.appendingPathComponent("x")
-        guard try run("/usr/bin/unzip", ["-q", "-o", u.path, "-d", x.path]) == 0 else { throw MagicError("Dosya açılamadı (bozuk olabilir).") }
+        guard try run("/usr/bin/unzip", ["-q", "-o", u.path, "-d", x.path]) == 0 else { throw MagicError(L("Dosya açılamadı (bozuk olabilir).", "Could not open the file (it may be corrupted).")) }
         var changed = 0
         if let en = fm.enumerator(at: x, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
             for case let f as URL in en {
@@ -273,12 +274,12 @@ enum MagicEngine {
                 }
             }
         }
-        if changed == 0 { throw MagicError("Bu dosyada küçültülebilir büyük görsel yok; metin ve yapı zaten sıkışık. Dosya değişmedi.") }
+        if changed == 0 { throw MagicError(L("Bu dosyada küçültülebilir büyük görsel yok; metin ve yapı zaten sıkışık. Dosya değişmedi.", "This file has no large images to shrink; text and structure are already compact. The file was not changed.")) }
         let tmp = work.appendingPathComponent("o.zip")
         _ = try run("/usr/bin/zip", ["-X", "-9", "-q", tmp.path, "[Content_Types].xml"], cwd: x)
         guard try run("/usr/bin/zip", ["-X", "-9", "-r", "-q", tmp.path, ".", "-x", "[Content_Types].xml"], cwd: x) == 0 else { throw MagicError("Dosya yeniden paketlenemedi.") }
-        guard try run("/usr/bin/unzip", ["-tq", tmp.path]) == 0 else { throw MagicError("Sonuç doğrulanamadı; dosya yazılmadı.") }
-        if size(tmp) >= size(u) * 98 / 100 { throw MagicError("Anlamlı bir küçülme olmadı; dosya değişmedi.") }
+        guard try run("/usr/bin/unzip", ["-tq", tmp.path]) == 0 else { throw MagicError(L("Sonuç doğrulanamadı; dosya yazılmadı.", "The result could not be verified; nothing was written.")) }
+        if size(tmp) >= size(u) * 98 / 100 { throw MagicError(L("Anlamlı bir küçülme olmadı; dosya değişmedi.", "There was no meaningful size reduction; the file was not changed.")) }
         try fm.copyItem(at: tmp, to: out)
     }
 
@@ -308,17 +309,17 @@ enum MagicEngine {
         if let e = err {
             let code = (e[NSAppleScript.errorNumber] as? Int) ?? 0
             Log.w("iWork export hata: \(e)")
-            if code == -1743 { throw MagicError("Ada'nın \(app)'i denetlemesine izin verilmemiş. Sistem Ayarları › Gizlilik ve Güvenlik › Otomasyon bölümünden Ada için \(app)'i aç.") }
-            throw MagicError("\(app) belgeyi PDF'e çeviremedi (\((e[NSAppleScript.errorMessage] as? String) ?? "kod \(code)")).")
+            if code == -1743 { throw MagicError(L("Ada'nın \(app)'i denetlemesine izin verilmemiş. Sistem Ayarları › Gizlilik ve Güvenlik › Otomasyon bölümünden Ada için \(app)'i aç.", "Ada is not allowed to control \(app). Open System Settings › Privacy & Security › Automation and enable \(app) for Ada.")) }
+            throw MagicError(L("\(app) belgeyi PDF'e çeviremedi (\((e[NSAppleScript.errorMessage] as? String) ?? "kod \(code)")).", "\(app) could not convert the document to PDF (\((e[NSAppleScript.errorMessage] as? String) ?? "code \(code)"))."))
         }
-        guard fm.fileExists(atPath: out.path), size(out) > 0 else { throw MagicError("\(app) PDF üretmedi.") }
+        guard fm.fileExists(atPath: out.path), size(out) > 0 else { throw MagicError(L("\(app) PDF üretmedi.", "\(app) did not produce a PDF.")) }
     }
 
     /// Pages yoksa Word/RTF/metin için yerel dönüştürücü (yaklaşık görünüm). Ana iş parçacığında çalışmalı.
     @MainActor static func nativeWordToPDF(_ u: URL, out: URL) throws {
         let attr: NSAttributedString
         do { attr = try NSAttributedString(url: u, options: [:], documentAttributes: nil) }
-        catch { throw MagicError("Belge okunamadı: \(error.localizedDescription)") }
+        catch { throw MagicError(L("Belge okunamadı: \(error.localizedDescription)", "Could not read the document: \(error.localizedDescription)")) }
         let pi = NSPrintInfo()
         pi.paperSize = NSSize(width: 595, height: 842)
         pi.topMargin = 56; pi.bottomMargin = 56; pi.leftMargin = 56; pi.rightMargin = 56
@@ -333,7 +334,7 @@ enum MagicEngine {
         }
         let op = NSPrintOperation(view: tv, printInfo: pi)
         op.showsPrintPanel = false; op.showsProgressPanel = false
-        guard op.run(), FileManager.default.fileExists(atPath: out.path) else { throw MagicError("Belge PDF'e çevrilemedi.") }
+        guard op.run(), FileManager.default.fileExists(atPath: out.path) else { throw MagicError(L("Belge PDF'e çevrilemedi.", "Could not convert the document to PDF.")) }
     }
 }
 
@@ -342,13 +343,13 @@ struct MagicFormat: Identifiable, Hashable {
     let id: String, name: String, ext: String, lossy: Bool, note: String
     static let lossy: Set<String> = ["public.jpeg", "public.heic", "public.avif", "public.jpeg-2000"]
     static let all: [MagicFormat] = [
-        .init(id: "public.png", name: "PNG", ext: "png", lossy: false, note: "Kayıpsız, şeffaflığı korur"),
-        .init(id: "public.jpeg", name: "JPEG", ext: "jpg", lossy: true, note: "Her yerde açılır; şeffaflık beyaz olur"),
-        .init(id: "public.heic", name: "HEIC", ext: "heic", lossy: true, note: "JPEG'den ~%40 küçük; Apple cihazlarda açılır"),
-        .init(id: "public.avif", name: "AVIF", ext: "avif", lossy: true, note: "Çok küçük dosya; yeni tarayıcılarda açılır"),
-        .init(id: "public.tiff", name: "TIFF", ext: "tiff", lossy: false, note: "Kayıpsız, büyük; baskı/arşiv için"),
-        .init(id: "com.compuserve.gif", name: "GIF", ext: "gif", lossy: false, note: "256 renk; basit grafikler için"),
-        .init(id: "com.microsoft.bmp", name: "BMP", ext: "bmp", lossy: false, note: "Sıkıştırmasız, çok büyük"),
+        .init(id: "public.png", name: "PNG", ext: "png", lossy: false, note: L("Kayıpsız, şeffaflığı korur", "Lossless, keeps transparency")),
+        .init(id: "public.jpeg", name: "JPEG", ext: "jpg", lossy: true, note: L("Her yerde açılır; şeffaflık beyaz olur", "Opens everywhere; transparency becomes white")),
+        .init(id: "public.heic", name: "HEIC", ext: "heic", lossy: true, note: L("JPEG'den ~%40 küçük; Apple cihazlarda açılır", "~40% smaller than JPEG; opens on Apple devices")),
+        .init(id: "public.avif", name: "AVIF", ext: "avif", lossy: true, note: L("Çok küçük dosya; yeni tarayıcılarda açılır", "Very small file; opens in modern browsers")),
+        .init(id: "public.tiff", name: "TIFF", ext: "tiff", lossy: false, note: L("Kayıpsız, büyük; baskı/arşiv için", "Lossless, large; for print/archive")),
+        .init(id: "com.compuserve.gif", name: "GIF", ext: "gif", lossy: false, note: L("256 renk; basit grafikler için", "256 colors; for simple graphics")),
+        .init(id: "com.microsoft.bmp", name: "BMP", ext: "bmp", lossy: false, note: L("Sıkıştırmasız, çok büyük", "Uncompressed, very large")),
     ]
     static func writable(_ id: String) -> Bool {
         (CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []).contains(id)
@@ -373,20 +374,20 @@ enum MagicWorker {
                 let (d, _) = try MagicEngine.resizeImage(u(1), w: Int(a[3]) ?? 0, h: Int(a[4]) ?? 0)
                 try d.write(to: u(2))
             case "pdfl", "pdfs":
-                guard let doc = PDFDocument(url: u(1)) else { throw MagicError("PDF açılamadı (bozuk ya da şifreli olabilir).") }
-                if doc.isLocked { throw MagicError("PDF şifreli; Ada şifreli dosyaları işlemez.") }
+                guard let doc = PDFDocument(url: u(1)) else { throw MagicError(L("PDF açılamadı (bozuk ya da şifreli olabilir).", "Could not open the PDF (it may be corrupted or encrypted).")) }
+                if doc.isLocked { throw MagicError(L("PDF şifreli; Ada şifreli dosyaları işlemez.", "The PDF is encrypted; Ada does not process encrypted files.")) }
                 if a[0] == "pdfl" { try MagicEngine.pdfLight(doc, out: u(2)) }
                 else { try MagicEngine.pdfStrong(doc, out: u(2)) { i, n in print("P Sayfa \(i)/\(n)") } }
             case "imgf":    // in out uti quality
-                guard let t = UTType(a[3]), MagicFormat.writable(a[3]) else { throw MagicError("Bu biçim bu macOS'ta yazılamıyor.") }
+                guard let t = UTType(a[3]), MagicFormat.writable(a[3]) else { throw MagicError(L("Bu biçim bu macOS'ta yazılamıyor.", "This format can't be written on this macOS.")) }
                 let (pw, ph) = MagicEngine.pixelSize(u(1)) ?? (0, 0)
                 let cg = try MagicEngine.loadImage(u(1), maxPixel: max(pw, ph))
-                guard let d = MagicEngine.encode(cg, type: t, quality: Double(a[4]) ?? 0.85) else { throw MagicError("Görsel bu biçimde yazılamadı.") }
+                guard let d = MagicEngine.encode(cg, type: t, quality: Double(a[4]) ?? 0.85) else { throw MagicError(L("Görsel bu biçimde yazılamadı.", "Could not write the image in this format.")) }
                 try d.write(to: u(2))
             case "ooxml": try MagicEngine.compressOOXML(u(1), out: u(2))
             case "thumbs":  // in outDir
-                guard let doc = PDFDocument(url: u(1)) else { throw MagicError("PDF açılamadı (bozuk olabilir).") }
-                if doc.isLocked { throw MagicError("PDF şifreli; Ada şifreli dosyaları işlemez.") }
+                guard let doc = PDFDocument(url: u(1)) else { throw MagicError(L("PDF açılamadı (bozuk olabilir).", "Could not open the PDF (it may be corrupted).")) }
+                if doc.isLocked { throw MagicError(L("PDF şifreli; Ada şifreli dosyaları işlemez.", "The PDF is encrypted; Ada does not process encrypted files.")) }
                 let n = min(doc.pageCount, 400)
                 for i in 0..<n {
                     autoreleasepool {
@@ -399,14 +400,14 @@ enum MagicWorker {
                 }
                 print("PAGES \(doc.pageCount) \(n)")
             case "extract": // in out 0,2,5
-                guard let doc = PDFDocument(url: u(1)) else { throw MagicError("PDF açılamadı.") }
+                guard let doc = PDFDocument(url: u(1)) else { throw MagicError(L("PDF açılamadı.", "Could not open the PDF.")) }
                 try MagicEngine.pdfExtract(doc, pages: a[3].split(separator: ",").compactMap { Int($0) }, out: u(2))
             case "conv":    // in out Pages|Numbers|Keynote|native
                 if a[3] == "native" {
                     _ = NSApplication.shared
                     try MainActor.assumeIsolated { try MagicEngine.nativeWordToPDF(u(1), out: u(2)) }
                 } else { try MagicEngine.exportWithIWork(u(1), app: a[3], out: u(2)) }
-            default: throw MagicError("Bilinmeyen işlem.")
+            default: throw MagicError(L("Bilinmeyen işlem.", "Unknown operation."))
             }
             print("OK"); exit(0)
         } catch let e as MagicError { print("ERR \(e.msg)"); exit(1) }
@@ -415,7 +416,7 @@ enum MagicWorker {
 
     /// Alt işlemi çalıştırır; dönüş: "OK" öncesi tüm satırlar. Görev iptal edilirse işlem öldürülür.
     static func run(_ args: [String], progress: (@Sendable (String) -> Void)? = nil) async throws -> [String] {
-        guard let exe = Bundle.main.executablePath else { throw MagicError("Ada'nın çalıştırılabilir dosyası bulunamadı.") }
+        guard let exe = Bundle.main.executablePath else { throw MagicError(L("Ada'nın çalıştırılabilir dosyası bulunamadı.", "Could not find Ada's executable.")) }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe); p.arguments = ["--magic"] + args
         let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
@@ -433,10 +434,10 @@ enum MagicWorker {
                     let lines = box.lines
                     if let e = lines.last(where: { $0.hasPrefix("ERR ") }) { c.resume(throwing: MagicError(String(e.dropFirst(4)))) }
                     else if pr.terminationStatus == 0 && lines.contains("OK") { c.resume(returning: lines) }
-                    else if pr.terminationReason == .uncaughtSignal { c.resume(throwing: MagicError("İşlem durduruldu.")) }
-                    else { c.resume(throwing: MagicError("İşlem beklenmedik şekilde bitti (kod \(pr.terminationStatus)).")) }
+                    else if pr.terminationReason == .uncaughtSignal { c.resume(throwing: MagicError(L("İşlem durduruldu.", "The operation was stopped."))) }
+                    else { c.resume(throwing: MagicError(L("İşlem beklenmedik şekilde bitti (kod \(pr.terminationStatus)).", "The operation ended unexpectedly (code \(pr.terminationStatus))."))) }
                 }
-                do { try p.run() } catch { c.resume(throwing: MagicError("Yardımcı işlem başlatılamadı: \(error.localizedDescription)")) }
+                do { try p.run() } catch { c.resume(throwing: MagicError(L("Yardımcı işlem başlatılamadı: \(error.localizedDescription)", "Could not start the helper process: \(error.localizedDescription)"))) }
             }
         } onCancel: { if p.isRunning { p.terminate() } }
     }
@@ -501,7 +502,7 @@ final class MagicStore: ObservableObject {
     var onNotify: (() -> Void)?
     private var task: Task<Void, Never>?
 
-    var saveDirName: String { (outDir ?? libraryDir)?.lastPathComponent ?? "seçilmedi" }
+    var saveDirName: String { (outDir ?? libraryDir)?.lastPathComponent ?? L("seçilmedi", "not chosen") }
     private var saveDir: URL { outDir ?? libraryDir ?? URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/Ada") }
 
     // MARK: Kütüphane klasörü (tek çıktı klasörü; kalıcı yer imi)
@@ -523,7 +524,7 @@ final class MagicStore: ObservableObject {
         let def = URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/Ada")
         try? FileManager.default.createDirectory(at: def, withIntermediateDirectories: true)
         p.directoryURL = libraryDir ?? def
-        p.prompt = "Bu klasörü kullan"; p.message = "Sihirli araç sonuçları hep bu klasöre yazılır (Kütüphane). Önerilen: İndirilenler/Ada"
+        p.prompt = L("Bu klasörü kullan", "Use this folder"); p.message = L("Sihirli araç sonuçları hep bu klasöre yazılır (Kütüphane). Önerilen: İndirilenler/Ada", "Magic tool results are always written to this folder (Library). Suggested: Downloads/Ada")
         p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in
@@ -534,7 +535,7 @@ final class MagicStore: ObservableObject {
                     UserDefaults.standard.set(b, forKey: "magic.library")
                 }
                 _ = u.startAccessingSecurityScopedResource()
-                s.libraryDir = u; s.onToast?("Kütüphane: \(u.lastPathComponent)")
+                s.libraryDir = u; s.onToast?(L("Kütüphane: \(u.lastPathComponent)", "Library: \(u.lastPathComponent)"))
                 then?()
             }
         }
@@ -559,8 +560,8 @@ final class MagicStore: ObservableObject {
 
     func choose(_ url: URL) {
         var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { onToast?("Dosya bulunamadı"); return }
-        guard !isDir.boolValue else { onToast?("Klasör değil, bir dosya seç"); return }
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { onToast?(L("Dosya bulunamadı", "File not found")); return }
+        guard !isDir.boolValue else { onToast?(L("Klasör değil, bir dosya seç", "Not a folder, pick a file")); return }
         release()
         file = url; kind = MagicKind.of(url)
         if kind == .image, let (w, h) = MagicEngine.pixelSize(url) {
@@ -574,7 +575,7 @@ final class MagicStore: ObservableObject {
         guard let p = providers.first(where: { $0.hasItemConformingToTypeIdentifier("public.file-url") }) else { return false }
         _ = p.loadObject(ofClass: URL.self) { url, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                if let url { self.choose(url) } else { self.onToast?("Bırakılan öğe okunamadı") }
+                if let url { self.choose(url) } else { self.onToast?(L("Bırakılan öğe okunamadı", "Could not read the dropped item")) }
             } }
         }
         return true
@@ -583,7 +584,7 @@ final class MagicStore: ObservableObject {
     func pickFromMac() {
         let p = NSOpenPanel()
         p.canChooseFiles = true; p.canChooseDirectories = false; p.allowsMultipleSelection = false
-        p.prompt = "Seç"; p.message = "Küçültülecek ya da düzenlenecek dosyayı seç (orijinali değişmez)"
+        p.prompt = L("Seç", "Choose"); p.message = L("Küçültülecek ya da düzenlenecek dosyayı seç (orijinali değişmez)", "Choose the file to shrink or edit (the original is never changed)")
         p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in if r == .OK, let u = p.url { MainActor.assumeIsolated { self?.choose(u) } } }
@@ -592,7 +593,7 @@ final class MagicStore: ObservableObject {
     func pickSaveDir() {
         let p = NSOpenPanel()
         p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.allowsMultipleSelection = false
-        p.prompt = "Buraya kaydet"; p.message = "Sonuç dosyasının kaydedileceği klasör"
+        p.prompt = "Buraya kaydet"; p.message = L("Sonuç dosyasının kaydedileceği klasör", "Folder where the result will be saved")
         p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in if r == .OK, let u = p.url { MainActor.assumeIsolated { self?.outDir = u } } }
@@ -676,12 +677,12 @@ final class MagicStore: ObservableObject {
                 guard let s = self, !Task.isCancelled else { try? FileManager.default.removeItem(at: out); return }
                 if mustShrink, MagicEngine.size(out) >= old {
                     try? FileManager.default.removeItem(at: out)
-                    s.fail("Sonuç orijinalden küçük çıkmadı; dosya zaten çok sıkışık. Hiçbir şey kaydedilmedi.")
+                    s.fail(L("Sonuç orijinalden küçük çıkmadı; dosya zaten çok sıkışık. Hiçbir şey kaydedilmedi.", "The result was not smaller than the original; the file is already very compact. Nothing was saved."))
                 } else { s.finish(old: old, out: out, verb: verb, shrinks: shrinks) }
             } catch let e as MagicError {
                 try? FileManager.default.removeItem(at: out)
                 if !Task.isCancelled { self?.fail(e.msg) }
-            } catch { self?.fail("Beklenmeyen hata: \(error.localizedDescription)") }
+            } catch { self?.fail(L("Beklenmeyen hata: \(error.localizedDescription)", "Unexpected error: \(error.localizedDescription)")) }
         }
     }
 
@@ -689,7 +690,7 @@ final class MagicStore: ObservableObject {
         let d = saveDir
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: d.path, isDirectory: &isDir), isDir.boolValue, FileManager.default.isWritableFile(atPath: d.path) else {
-            fail("Kayıt klasörüne (\(d.lastPathComponent)) yazılamıyor. Başka bir klasör seç."); return false
+            fail(L("Kayıt klasörüne (\(d.lastPathComponent)) yazılamıyor. Başka bir klasör seç.", "Can't write to the save folder (\(d.lastPathComponent)). Choose another folder.")); return false
         }
         return true
     }
@@ -700,7 +701,7 @@ final class MagicStore: ObservableObject {
         guard let f = file, let fm = MagicFormat.all.first(where: { $0.id == fmtID }) else { return }
         guard needLibrary({ [weak self] in self?.runImageConvert() }), ensureWritable() else { return }
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "", ext: fm.ext)
-        work("\(fm.name)'e dönüştürülüyor…", out: out, args: ["imgf", f.path, out.path, fm.id, String(fmtQuality)],
+        work(L("\(fm.name)'e dönüştürülüyor…", "Converting to \(fm.name)…"), out: out, args: ["imgf", f.path, out.path, fm.id, String(fmtQuality)],
              verb: "\(fm.name) oldu", old: MagicEngine.size(f), shrinks: true, mustShrink: false)
     }
 
@@ -709,17 +710,17 @@ final class MagicStore: ObservableObject {
         guard let f = file, ensureWritable() else { return }
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-kucuk", ext: "jpg")
         let tb = imgMode == 1 ? Int(targetMB * 1_000_000) : 0
-        work("Görsel küçültülüyor…", out: out, args: ["imgc", f.path, out.path, String(quality), String(tb)], verb: "Küçüldü", old: MagicEngine.size(f))
+        work(L("Görsel küçültülüyor…", "Shrinking image…"), out: out, args: ["imgc", f.path, out.path, String(quality), String(tb)], verb: L("Küçüldü", "Shrunk"), old: MagicEngine.size(f))
     }
 
     func runImageResize() {
-        guard let f = file, let w = Int(wText), let h = Int(hText) else { onToast?("Genişlik ve yükseklik sayı olmalı"); return }
-        if w == origW && h == origH { onToast?("Ölçüler zaten aynı"); return }
+        guard let f = file, let w = Int(wText), let h = Int(hText) else { onToast?(L("Genişlik ve yükseklik sayı olmalı", "Width and height must be numbers")); return }
+        if w == origW && h == origH { onToast?(L("Ölçüler zaten aynı", "The size is already the same")); return }
         guard needLibrary({ [weak self] in self?.runImageResize() }), ensureWritable() else { return }
         let png = ["png", "tif", "tiff", "gif", "bmp"].contains(f.pathExtension.lowercased())
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-\(w)x\(h)", ext: png ? "png" : "jpg")
-        work("Pikseller değiştiriliyor…", out: out, args: ["imgr", f.path, out.path, String(w), String(h)],
-             verb: "Yeniden boyutlandı", old: MagicEngine.size(f), shrinks: true, mustShrink: false)
+        work(L("Pikseller değiştiriliyor…", "Changing pixels…"), out: out, args: ["imgr", f.path, out.path, String(w), String(h)],
+             verb: L("Yeniden boyutlandı", "Resized"), old: MagicEngine.size(f), shrinks: true, mustShrink: false)
     }
 
     func widthEdited(_ s: String) {
@@ -741,7 +742,7 @@ final class MagicStore: ObservableObject {
         let ext = f.pathExtension.lowercased()
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-kucuk", ext: ext)
         let op = ext == "pdf" ? (strong ? "pdfs" : "pdfl") : "ooxml"
-        work(strong ? "Sayfalar sıkıştırılıyor…" : "Belge sıkıştırılıyor…", out: out, args: [op, f.path, out.path], verb: "Küçüldü", old: MagicEngine.size(f))
+        work(strong ? L("Sayfalar sıkıştırılıyor…", "Compressing pages…") : L("Belge sıkıştırılıyor…", "Compressing document…"), out: out, args: [op, f.path, out.path], verb: L("Küçüldü", "Shrunk"), old: MagicEngine.size(f))
     }
 
     // MARK: Sayfa seçimi
@@ -751,30 +752,30 @@ final class MagicStore: ObservableObject {
         closeSelection()
         let k = kind
         let conv = MagicEngine.converterApp(k).flatMap { MagicEngine.installed($0.bundle) ? $0.name : nil } ?? (k == .word ? "native" : "")
-        progress = k == .pdf ? "Sayfalar hazırlanıyor…" : conv == "native" ? "Belge PDF'e çevriliyor…" : "\(conv) belgeyi PDF'e çeviriyor… (ilk seferde izin sorabilir)"
+        progress = k == .pdf ? L("Sayfalar hazırlanıyor…", "Preparing pages…") : conv == "native" ? L("Belge PDF'e çevriliyor…", "Converting document to PDF…") : L("\(conv) belgeyi PDF'e çeviriyor… (ilk seferde izin sorabilir)", "\(conv) is converting the document to PDF… (may ask for permission the first time)")
         page = .working
         task = Task { @MainActor [weak self] in
             do {
                 var pdfURL = f
                 if k != .pdf {
-                    guard !conv.isEmpty else { throw MagicError("Bu biçim PDF'e çevrilemedi.") }
+                    guard !conv.isEmpty else { throw MagicError(L("Bu biçim PDF'e çevrilemedi.", "This format could not be converted to PDF.")) }
                     let tmp = MagicEngine.newTemp("pdf")
                     _ = try await MagicWorker.run(["conv", f.path, tmp.path, conv])
                     pdfURL = tmp
                 }
                 guard let s = self, !Task.isCancelled else { return }
-                s.progress = "Sayfalar hazırlanıyor…"
+                s.progress = L("Sayfalar hazırlanıyor…", "Preparing pages…")
                 let dir = MagicEngine.newTemp(); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 s.thumbDir = dir
                 let lines = try await MagicWorker.run(["thumbs", pdfURL.path, dir.path])
                 guard !Task.isCancelled else { return }
                 let parts = (lines.first { $0.hasPrefix("PAGES ") } ?? "PAGES 0 0").split(separator: " ")
                 s.pageCount = Int(parts[1]) ?? 0; s.shownPages = parts.count > 2 ? Int(parts[2]) ?? 0 : s.pageCount
-                guard s.pageCount > 0 else { throw MagicError("Belgede sayfa bulunamadı.") }
+                guard s.pageCount > 0 else { throw MagicError(L("Belgede sayfa bulunamadı.", "No pages found in the document.")) }
                 s.selPDF = pdfURL
                 s.page = .docSelect
             } catch let e as MagicError { if !Task.isCancelled { self?.fail(e.msg) } }
-            catch { self?.fail("Beklenmeyen hata: \(error.localizedDescription)") }
+            catch { self?.fail(L("Beklenmeyen hata: \(error.localizedDescription)", "Unexpected error: \(error.localizedDescription)")) }
         }
     }
 
@@ -788,10 +789,10 @@ final class MagicStore: ObservableObject {
 
     func exportSelection() {
         guard needLibrary({ [weak self] in self?.exportSelection() }) else { return }
-        guard let f = file, let src = selPDF, !picked.isEmpty, ensureWritable() else { if picked.isEmpty { onToast?("Önce sayfa seç") }; return }
+        guard let f = file, let src = selPDF, !picked.isEmpty, ensureWritable() else { if picked.isEmpty { onToast?(L("Önce sayfa seç", "Select pages first")) }; return }
         let pages = picked.sorted()
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-secim", ext: "pdf")
-        work("PDF oluşturuluyor…", out: out, args: ["extract", src.path, out.path, pages.map(String.init).joined(separator: ",")],
+        work(L("PDF oluşturuluyor…", "Creating PDF…"), out: out, args: ["extract", src.path, out.path, pages.map(String.init).joined(separator: ",")],
              verb: "\(pages.count) sayfa PDF oldu", old: MagicEngine.size(f), shrinks: false, mustShrink: false)
     }
 
