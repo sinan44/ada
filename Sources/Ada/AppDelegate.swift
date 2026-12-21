@@ -142,8 +142,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let s = self else { return }
                 let m = (n.object as? String) ?? ""
-                let k: [String: AppState.PanelKind] = ["music": .music, "calendar": .calendar, "timer": .timer, "shelf": .shelf, "downloads": .downloads, "procs": .procs]
+                let k: [String: AppState.PanelKind] = ["music": .music, "calendar": .calendar, "timer": .timer, "shelf": .shelf, "magic": .magic, "downloads": .downloads, "procs": .procs]
                 if let k = k[m] { s.state.panelKind = k; s.state.clipOpen = true } else { s.state.clipOpen = false }
+            }
+        }
+        dn.addObserver(forName: .init("ada.debug.magic"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let m = self?.state.magic else { return }
+                let p = ((n.object as? String) ?? "").components(separatedBy: "|")
+                guard p.count >= 1 else { return }
+                if p[0] == "dir", p.count > 1 { m.outDir = URL(fileURLWithPath: p[1]); return }
+                if p[0] == "show" { self?.state.panelKind = .magic; self?.state.clipOpen = true; return }
+                guard p.count > 1 else { return }
+                m.choose(URL(fileURLWithPath: p[1]))
+                switch p[0] {
+                case "img": m.imgMode = 0; m.quality = Double(p.count > 2 ? p[2] : "0.6") ?? 0.6; m.runImageCompress()
+                case "imgt": m.imgMode = 1; m.targetMB = Double(p.count > 2 ? p[2] : "1") ?? 1; m.runImageCompress()
+                case "resize": m.wText = p.count > 2 ? p[2] : ""; m.hText = p.count > 3 ? p[3] : ""; m.runImageResize()
+                case "pdf": m.runDocCompress(strong: p.count > 2 && p[2] == "strong")
+                case "ooxml": m.runDocCompress()
+                case "sel":
+                    m.openSelection()
+                    Task { @MainActor in
+                        for _ in 0..<300 where m.page == .working { try? await Task.sleep(for: .milliseconds(200)) }
+                        guard m.page == .docSelect else { return }
+                        m.picked = Set((p.count > 2 ? p[2] : "0").split(separator: ",").compactMap { Int($0) })
+                        m.exportSelection()
+                    }
+                default: break
+                }
             }
         }
         dn.addObserver(forName: .init("ada.debug.shelf"), object: nil, queue: .main) { [weak self] n in

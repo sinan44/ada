@@ -96,6 +96,10 @@ struct AdaView: View {
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Raf"); state.togglePanel(.shelf) } }
+                    if state.shows(.magic) { Image(systemName: "wand.and.stars").font(.system(size: 14 * sc))
+                        .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Sihirli araç"); state.togglePanel(.magic) } }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { m in
                         Group {
@@ -184,7 +188,8 @@ Menu {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onDrop(of: ["public.file-url"], isTargeted: nil) { p in
             // Kısayol paneli açıkken (ya da raf kapalıyken) kısayol ekler; aksi halde dosya rafına park eder.
-            (state.clipOpen && state.panelKind == .shortcuts) || !state.shows(.shelf) ? state.shortcuts.drop(p) : state.shelf.drop(p)
+            if state.clipOpen && state.panelKind == .magic { return state.magic.drop(p) }
+            return (state.clipOpen && state.panelKind == .shortcuts) || !state.shows(.shelf) ? state.shortcuts.drop(p) : state.shelf.drop(p)
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.hogAlert)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.toastText)
@@ -204,6 +209,7 @@ extension AdaView {
         case .calendar: CalendarPanel(store: state.calendar)
         case .timer: TimerPanel(p: state.pomodoro)
         case .shelf: ShelfPanel(store: state.shelf)
+        case .magic: MagicPanel(store: state.magic)
         case .downloads: DownloadsPanel(store: state.downloads)
         case .procs: ProcsPanel(store: state.procs)
         }

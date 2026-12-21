@@ -160,6 +160,7 @@ struct ClipRow: View {
             } else { Image(systemName: "photo").frame(width: 34, height: 34) }
         case .link: Image(systemName: "link").font(.system(size: 14)).foregroundStyle(.cyan).frame(width: 34, height: 34)
         case .text: Image(systemName: "text.alignleft").font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 34, height: 34)
+        case .file: Image(nsImage: ModIcons.file(item.text)).resizable().frame(width: 28, height: 28).frame(width: 34, height: 34)
         }
     }
 
@@ -167,6 +168,7 @@ struct ClipRow: View {
         if !item.name.isEmpty { return item.name }
         switch item.kind {
         case .image: return imageTitle
+        case .file: return URL(fileURLWithPath: item.text).lastPathComponent
         default: return item.text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
@@ -202,6 +204,9 @@ struct ClipRow: View {
             if let u = URL(string: item.text) { return tagged(NSItemProvider(object: u as NSURL)) }
             return tagged(NSItemProvider(object: item.text as NSString))
         case .text: return tagged(NSItemProvider(object: item.text as NSString))
+        case .file:
+            if let pr = NSItemProvider(contentsOf: URL(fileURLWithPath: item.text)) { return tagged(pr) }
+            return NSItemProvider()
         }
     }
 

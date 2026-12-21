@@ -9,6 +9,8 @@ if args.count >= 3, args[1] == "--send" {
     exit(0)
 }
 
+if args.count >= 3, args[1] == "--magic" { MagicWorker.main(Array(args.dropFirst(2))) }
+
 if args.count == 3, args[1] == "--ocr" {
     FileHandle.standardOutput.write(ClipStore.recognizeInProc(path: args[2]).data(using: .utf8)!)
     exit(0)

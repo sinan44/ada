@@ -5,7 +5,7 @@ import ImageIO
 
 // MARK: - Model
 
-enum ClipKind: String { case text, image, link }
+enum ClipKind: String { case text, image, link, file }
 
 struct ClipItem: Identifiable, Equatable {
     var id = UUID()
@@ -219,6 +219,13 @@ final class ClipStore: ObservableObject {
         onNew?()
     }
 
+    /// Sihirli araç sonucu: dosyaya işaret eder (kopyalamaz; silinse bile dosyaya dokunmaz).
+    func addFile(_ url: URL, source: String) {
+        var it = ClipItem(kind: .file, text: url.path, source: source, hash: url.path.hashValue)
+        it.name = url.lastPathComponent
+        session.insert(it, at: 0); trim(); onNew?()
+    }
+
     private func addImage(_ data: Data, source: String) {
         guard let rep = NSBitmapImageRep(data: data), let png = rep.representation(using: .png, properties: [:]) else { return }
         let h = png.hashValue
@@ -294,6 +301,8 @@ final class ClipStore: ObservableObject {
         case .text, .link: pb.setString(it.text, forType: .string)
         case .image:
             if let p = it.imagePath, let img = NSImage(contentsOfFile: p) { pb.writeObjects([img]) }
+        case .file:
+            pb.writeObjects([URL(fileURLWithPath: it.text) as NSURL])
         }
         lastChange = pb.changeCount
         toast("Kopyalandı")

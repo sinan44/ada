@@ -73,13 +73,13 @@ enum AIApps {
 enum Slot: String, CaseIterable {
     case ai, clip, ask, folder, tools, templates, cpu, ram
     // Modüller: yalnızca aktifken görünür (müzik çalıyor, toplantı yakın, sayaç çalışıyor, raf dolu...).
-    case music, calendar, timer, shelf, downloads, alert
+    case music, calendar, timer, shelf, magic, downloads, alert
     var title: String {
         switch self {
         case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: "Sor"; case .folder: "Klasör"
         case .tools: "Araçlar"; case .templates: "Şablonlar"; case .cpu: "CPU %"; case .ram: "RAM %"
         case .music: "Müzik (çalarken)"; case .calendar: "Takvim: sıradaki toplantı"; case .timer: "Pomodoro (çalışırken)"
-        case .shelf: "Dosya rafı"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
+        case .shelf: "Dosya rafı"; case .magic: "Sihirli araç"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
         }
     }
     var isStat: Bool { self == .cpu || self == .ram }
@@ -111,7 +111,7 @@ final class AppState: ObservableObject {
     let clip = ClipStore()
     lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
-    enum PanelKind { case clip, shortcuts, tools, templates, music, calendar, timer, shelf, downloads, procs }
+    enum PanelKind { case clip, shortcuts, tools, templates, music, calendar, timer, shelf, magic, downloads, procs }
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {
@@ -223,6 +223,7 @@ final class AppState: ObservableObject {
     let calendar = CalendarStore()
     let pomodoro = PomodoroStore()
     let shelf = ShelfStore()
+    let magic = MagicStore()
     let downloads = DownloadsStore()
     let procs = ProcStore()
     lazy var watch = ResourceWatch(stats: stats)
@@ -251,6 +252,9 @@ final class AppState: ObservableObject {
             s.notify(); s.playSound("Glass")
         }
         shelf.onToast = { [weak self] in self?.toast($0) }
+        magic.clip = clip; magic.shelf = shelf
+        magic.onToast = { [weak self] in self?.toast($0) }
+        magic.onNotify = { [weak self] in self?.notify(); self?.playSound("Glass") }
         downloads.onActive = { [weak self] in self?.setActive(.downloads, $0) }
         if shows(.downloads) { downloads.start() }
         watch.enabled = { [weak self] in self?.shows(.alert) ?? false }
