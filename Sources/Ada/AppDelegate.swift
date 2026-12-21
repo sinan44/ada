@@ -128,7 +128,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         dn.addObserver(forName: .init("ada.debug.settings"), object: nil, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated { SettingsNav.initial = Int((n.object as? String) ?? "0") ?? 0; self?.settingsHost.close(); self?.showSettings() }
+            MainActor.assumeIsolated {
+                if (n.object as? String) == "close" { self?.settingsHost.close(); return }
+                SettingsNav.initial = Int((n.object as? String) ?? "0") ?? 0; self?.settingsHost.close(); self?.showSettings() }
+        }
+        dn.addObserver(forName: .init("ada.debug.snap"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                let w = ((n.object as? String) == "help" ? self?.helpHost.window : (n.object as? String) == "island" ? self?.panel : self?.settingsHost.window), v = w?.contentView
+                if (n.object as? String) == "island", let r = self?.infoRect(), let f = self?.panel.frame { Log.w("info frame (SwiftUI)=\(self?.state.infoFrame ?? .zero) rect panel-içi x=\(r.minX - f.minX)..\(r.maxX - f.minX) panelW=\(f.width)") }
+                v?.needsLayout = true; v?.layoutSubtreeIfNeeded(); v?.displayIfNeeded()
+                guard let v, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { Log.w("snap: pencere yok"); return }
+                v.cacheDisplay(in: v.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/Ada/snap.png"))
+                Log.w("snap yazıldı \(v.bounds)")
+            }
         }
         dn.addObserver(forName: .init("ada.debug.help"), object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated { if (n.object as? String) == "close" { self?.helpHost.close() } else { self?.showHelp() } }
@@ -284,6 +297,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = screen()
         let contentW = Geo.iconsW(notch, state.iconCount, stats: state.statsCount, big: true) - 32
         let right = s.frame.midX + contentW / 2
+        let f = state.infoFrame, pf = panel.frame
+        if f.width > 0 && state.mode == .expanded {   // gerçek ölçüm
+            return NSRect(x: pf.minX + f.minX - 4, y: pf.maxY - f.maxY - 6, width: f.width + 8, height: f.height + 12)
+        }
         return NSRect(x: right - 22, y: s.frame.maxY - notch.height - 46, width: 22, height: 46)
     }
 
@@ -299,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showSettings() {
-        settingsHost.show(title: L("Ada Ayarları", "Ada Settings"), size: NSSize(width: 700, height: 580), min: NSSize(width: 640, height: 500)) { SettingsView(state: state) }
+        settingsHost.show(title: L("Ada Ayarları", "Ada Settings"), size: NSSize(width: 820, height: 600), min: NSSize(width: 760, height: 500)) { SettingsView(state: state) }
     }
     func showHelp() {
         helpHost.show(title: L("Ada Yardım", "Ada Help"), size: NSSize(width: 640, height: 640), min: NSSize(width: 560, height: 480)) { HelpView() }

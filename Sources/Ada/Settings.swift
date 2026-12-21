@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
+import Darwin
 
 // MARK: - Görev 11: Ayarlar penceresi, dil, kısayol kaydedici, bilgi ipucu
 
@@ -129,18 +130,68 @@ struct SettingsView: View {
     @ObservedObject var P = PrefStore.shared
     @State private var tab = SettingsNav.initial
 
+    static let items: [(String, String, String)] = [
+        ("gearshape.fill", "Genel", "General"), ("circle.grid.3x3.fill", "Ada ikonları", "Island icons"), ("sparkles", "Yapay zekâ", "AI"),
+        ("keyboard.fill", "Kısayollar", "Shortcuts"), ("bell.fill", "Bildirimler", "Notifications"), ("square.stack.3d.up.fill", "Modüller", "Modules"),
+        ("wand.and.stars", "Sihirli araç", "Magic tool"), ("lock.shield.fill", "Gizlilik", "Privacy")]
+
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralTab(state: state).tabItem { Label(L("Genel", "General"), systemImage: "gearshape") }.tag(0)
-            IconsTab(state: state).tabItem { Label(L("Ada ikonları", "Island icons"), systemImage: "circle.grid.3x3") }.tag(1)
-            AITab(state: state).tabItem { Label(L("Yapay zekâ", "AI"), systemImage: "sparkles") }.tag(2)
-            ShortcutsTab(state: state).tabItem { Label(L("Kısayollar", "Shortcuts"), systemImage: "keyboard") }.tag(3)
-            NotifyTab(state: state).tabItem { Label(L("Bildirimler", "Notifications"), systemImage: "bell") }.tag(4)
-            ModulesTab(state: state).tabItem { Label(L("Modüller", "Modules"), systemImage: "square.stack.3d.up") }.tag(5)
-            MagicTab(state: state).tabItem { Label(L("Sihirli araç", "Magic tool"), systemImage: "wand.and.stars") }.tag(6)
-            PrivacyTab(state: state).tabItem { Label(L("Gizlilik", "Privacy"), systemImage: "lock.shield") }.tag(7)
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(Self.items.enumerated()), id: \.offset) { i, it in
+                    Button { tab = i } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: it.0).frame(width: 20).foregroundStyle(tab == i ? .white : .accentColor)
+                            Text(L(it.1, it.2)).foregroundStyle(tab == i ? .white : .primary)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(tab == i ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 7))
+                        .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                Spacer()
+            }
+            .padding(10).frame(width: 190).background(.ultraThinMaterial)
+            Divider()
+            Group {
+                switch tab {
+                case 0: GeneralTab(state: state)
+                case 1: IconsTab(state: state)
+                case 2: AITab(state: state)
+                case 3: ShortcutsTab(state: state)
+                case 4: NotifyTab(state: state)
+                case 5: ModulesTab(state: state)
+                case 6: MagicTab(state: state)
+                default: PrivacyTab(state: state)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(minWidth: 640, idealWidth: 680, minHeight: 500, idealHeight: 560)
+        .frame(minWidth: 760, idealWidth: 800, minHeight: 500, idealHeight: 580)
+    }
+}
+
+/// Tema seçici: her temanın küçük önizlemesi (gradyan + alt çizgi + ikon noktaları).
+private struct ThemePicker: View {
+    @ObservedObject var state: AppState
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+            ForEach(Theme.allCases, id: \.self) { t in
+                VStack(spacing: 4) {
+                    ZStack(alignment: .bottom) {
+                        Color.black
+                        LinearGradient(colors: t.colors.map { $0.opacity(0.28) }, startPoint: .leading, endPoint: .trailing)
+                        HStack(spacing: 5) { ForEach(0..<3) { Circle().fill(t.colors[$0]).frame(width: 8, height: 8) }
+                            Text("42%").font(.system(size: 9, weight: .medium, design: t.mono ? .monospaced : .rounded)).foregroundStyle(.white.opacity(0.7)) }
+                            .frame(maxHeight: .infinity)
+                        LinearGradient(colors: t.colors, startPoint: .leading, endPoint: .trailing).frame(height: 2.5)
+                    }
+                    .frame(height: 34).clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10))
+                    .overlay(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10).stroke(state.theme == t ? Color.accentColor : .clear, lineWidth: 2))
+                    Text(t.name).font(.caption).fontWeight(state.theme == t ? .semibold : .regular)
+                }.contentShape(Rectangle()).onTapGesture { state.theme = t }
+            }
+        }.padding(.vertical, 4)
     }
 }
 
@@ -164,7 +215,7 @@ private struct GeneralTab: View {
                 }
                 Hint(L("Dil; ayarlar, yardım, bilgi ipucu ve yapay zekâya giden hazır promptların (Çevir, Düzelt, Özetle) cevap dili için geçerlidir.",
                        "Language applies to settings, help, the info tip and the reply language of ready-made prompts (Translate, Fix, Summarize)."))
-                Picker(L("Tema", "Theme"), selection: $state.theme) { ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) } }
+                ThemePicker(state: state)
                 Toggle(L("Sabit açık (ada hep genişlemiş kalır)", "Always expanded (island stays open)"), isOn: $state.pinned)
             }
             Section(L("Başlangıç", "Startup")) {
@@ -289,7 +340,9 @@ private struct AITab: View {
 // Kısayollar
 private struct ShortcutsTab: View {
     @ObservedObject var state: AppState
+    @ObservedObject var accel: AccelStore
     @ObservedObject var P = PrefStore.shared
+    init(state: AppState) { self.state = state; accel = state.accel }
     var body: some View {
         Form {
             Section(L("Çift basış", "Double press")) {
@@ -301,14 +354,14 @@ private struct ShortcutsTab: View {
                        "Press twice within 0.3 s with no other key in between. Option, Shift, left ⌘ and Fn can't be chosen (conflicts / accidental triggers)."))
             }
             Section(L("Ek global kısayollar", "Extra global shortcuts")) {
-                Toggle(L("Ek kısayolları aç (varsayılan kapalı; çakışma riski)", "Enable extra shortcuts (off by default; may conflict)"), isOn: $state.accel.hotkeysOn)
-                ComboRow(which: .paste, enabled: state.accel.hotkeysOn)
-                ComboRow(which: .note, enabled: state.accel.hotkeysOn)
+                Toggle(L("Ek kısayolları aç (varsayılan kapalı; çakışma riski)", "Enable extra shortcuts (off by default; may conflict)"), isOn: $accel.hotkeysOn)
+                ComboRow(which: .paste, enabled: accel.hotkeysOn)
+                ComboRow(which: .note, enabled: accel.hotkeysOn)
                 Hint(L("Cmd+Shift+5 ve Ctrl+Shift+S atanamaz. Ada, macOS'un kendi kısayollarına ve başka uygulamaların kayıtlı tuşlarına bakıp çakışmayı bildirir.",
                        "Cmd+Shift+5 and Ctrl+Shift+S can't be assigned. Ada checks macOS's own shortcuts and other apps' registered keys and reports conflicts."))
             }
             Section(L("Metin kısaltmaları", "Text snippets")) {
-                Toggle(L("Yazarken kısaltmaları genişlet (;mail, ;imza…)", "Expand snippets while typing (;mail, ;imza…)"), isOn: $state.accel.expandOn)
+                Toggle(L("Yazarken kısaltmaları genişlet (;mail, ;imza…)", "Expand snippets while typing (;mail, ;imza…)"), isOn: $accel.expandOn)
                 Hint(L("Kısaltmaları Araçlar panelinden düzenlersin. Şifre alanlarında, şifre yöneticisi ve banka uygulamalarında çalışmaz; yazdıkların kaydedilmez.",
                        "Edit snippets in the Tools panel. They never work in password fields, password managers or banking apps; keystrokes are not stored."))
             }
@@ -430,7 +483,9 @@ private struct NotifyTab: View {
 // Modüller
 private struct ModulesTab: View {
     @ObservedObject var state: AppState
+    @ObservedObject var pomo: PomodoroStore
     @ObservedObject var P = PrefStore.shared
+    init(state: AppState) { self.state = state; pomo = state.pomodoro }
     var body: some View {
         Form {
             Section(L("Modüller", "Modules")) {
@@ -582,6 +637,7 @@ final class WindowHost: NSObject, NSWindowDelegate {
     }
     func windowWillClose(_ n: Notification) {
         window?.contentView = nil; window?.delegate = nil; window = nil   // arayüz ağacı serbest kalır
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { malloc_zone_pressure_relief(nil, 0) }   // boşalan bellek sisteme dönsün
     }
     func close() { window?.close() }
 }

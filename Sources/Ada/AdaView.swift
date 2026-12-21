@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Theme: String, CaseIterable {
-    case aurora, gunbatimi, okyanus, orman, klasik
+    case aurora, gunbatimi, okyanus, orman, klasik, business, gelistirici
     var name: String {
         switch self {
         case .aurora: "Aurora"
@@ -9,8 +9,11 @@ enum Theme: String, CaseIterable {
         case .okyanus: "Okyanus"
         case .orman: "Orman"
         case .klasik: "Klasik"
+        case .business: "Business"
+        case .gelistirici: Lang.isTR ? "Geliştirici" : "Developer"
         }
     }
+    var mono: Bool { self == .gelistirici }
     var colors: [Color] {
         switch self {
         case .aurora: [Color(red: 0.55, green: 0.35, blue: 1), Color(red: 0.2, green: 0.6, blue: 1), Color(red: 0.2, green: 0.9, blue: 0.8)]
@@ -18,6 +21,8 @@ enum Theme: String, CaseIterable {
         case .okyanus: [Color(red: 0.1, green: 0.5, blue: 1), Color(red: 0.1, green: 0.8, blue: 0.9), Color(red: 0.5, green: 0.95, blue: 0.85)]
         case .orman: [Color(red: 0.2, green: 0.8, blue: 0.4), Color(red: 0.6, green: 0.9, blue: 0.3), Color(red: 0.95, green: 0.9, blue: 0.4)]
         case .klasik: [.white, .white.opacity(0.8), .white.opacity(0.6)]
+        case .business: [Color(red: 0.36, green: 0.43, blue: 0.55), Color(red: 0.45, green: 0.62, blue: 0.82), Color(red: 0.82, green: 0.69, blue: 0.40)]
+        case .gelistirici: [Color(red: 0.1, green: 0.85, blue: 0.45), Color(red: 0.2, green: 0.9, blue: 0.8), Color(red: 0.55, green: 1, blue: 0.7)]
         }
     }
 }
@@ -110,7 +115,7 @@ struct AdaView: View {
                             else { modIcon(m, size: ic, theme: theme, dim: false) }
                         }.onTapGesture { Log.w("tık: \(m.label)"); state.openModule(m) }
                     }
-                    StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram))
+                    StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram), mono: theme.mono)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
                     if big {   // genişleme dişliye yer açar
@@ -121,6 +126,7 @@ Image(systemName: "gearshape.fill").font(.system(size: 14))
                         Image(systemName: "info.circle").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(state.infoHover ? 1 : 0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.infoFrame = $0 }
                             .onTapGesture { Log.w("tık: Bilgi"); NotificationCenter.default.post(name: .adaOpenHelp, object: nil) }
                         
                     }
@@ -228,12 +234,13 @@ struct StatsView: View {
     @ObservedObject var stats: SysStats
     let sc: CGFloat
     let cpu: Bool, ram: Bool
+    var mono = false
     var body: some View {
         if cpu || ram { HStack(spacing: 6) {
             if cpu { Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading) }
             if ram { Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading) }
         }
-        .font(.system(size: 10 * sc, weight: .medium, design: .rounded).monospacedDigit())
+        .font(.system(size: 10 * sc, weight: .medium, design: mono ? .monospaced : .rounded).monospacedDigit())
         .labelStyle(CompactLabel()).frame(width: (cpu && ram ? 86 : 40) * sc, alignment: .leading)
         .foregroundStyle(.white.opacity(0.7)) }
     }
