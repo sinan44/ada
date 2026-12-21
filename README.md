@@ -33,7 +33,7 @@ Hiçbiri zorunlu değil: her özellik Ayarlar'dan açılıp kapatılır. Beş te
 | <img src="docs/img/kisayol.png" width="250" alt="Kısayollar"> | <img src="docs/img/bildirim.gif" width="250" alt="Bildirimler"> | <img src="docs/img/sihirli.png" width="250" alt="Sihirli araç"> |
 
 ## Kurulum
-1. [Releases](https://github.com/sinan44/ada/releases/latest) sayfasından `Ada-1.0.dmg` dosyasını indir, aç, **Ada**'yı **Uygulamalar**'a sürükle.
+1. [Releases](https://github.com/sinan44/ada/releases/latest) sayfasından `Ada-1.0.1.dmg` dosyasını indir, aç, **Ada**'yı **Uygulamalar**'a sürükle.
 2. İlk açılışta macOS şu uyarıyı verebilir: *"Apple, Ada'nın kötü amaçlı yazılım içermediğini doğrulayamadı."* Ada Apple Developer ID ile imzalanıp noter onayından geçmediği için bu normaldir. Açmak için:
    - **Ada'ya sağ tık → Aç → Aç**, ya da
    - **Sistem Ayarları › Gizlilik ve Güvenlik** altında "Yine de aç" düğmesine bas.
@@ -83,7 +83,7 @@ Native Swift/SwiftUI · ~20–40 MB RAM idle · <b>everything stays on this Mac<
 Every feature is optional and can be switched off in Settings. Five themes, Turkish/English UI.
 
 ### Install
-1. Download `Ada-1.0.dmg` from [Releases](https://github.com/sinan44/ada/releases/latest), open it, drag **Ada** to **Applications**.
+1. Download `Ada-1.0.1.dmg` from [Releases](https://github.com/sinan44/ada/releases/latest), open it, drag **Ada** to **Applications**.
 2. macOS may warn that it "cannot verify Ada is free of malware". Ada is not signed with an Apple Developer ID or notarized, so this is expected. To open it: **right-click Ada → Open → Open**, or go to **System Settings › Privacy & Security** and click "Open Anyway". The source is open in this repo; you can build it yourself.
 3. The setup wizard asks for permissions one by one (Accessibility, Screen Recording, Microphone, Speech Recognition). None is mandatory; a skipped permission only keeps its feature off. Reopen the wizard from Settings › General.
 
