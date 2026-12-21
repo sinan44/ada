@@ -37,14 +37,14 @@ extension Module {
 enum Geo {
     static let clipW: CGFloat = 420, clipH: CGFloat = 340
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
-    static func iconsW(_ notch: CGSize, _ count: Int) -> CGFloat { max(notch.width + 50, 260 + CGFloat(count) * 32) }
+    static func iconsW(_ notch: CGSize, _ count: Int) -> CGFloat { max(notch.width, 212 + CGFloat(count) * 34) }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
         switch m {
         case .line: return CGSize(width: notch.width, height: 8)
         case .icons: return CGSize(width: iconsW(notch, count), height: 34)
         case .notify: return CGSize(width: iconsW(notch, count) + 20, height: 34)
-        case .expanded: return CGSize(width: iconsW(notch, count) + 40, height: 46)
+        case .expanded: return CGSize(width: iconsW(notch, count) + 48, height: 46)
         }
     }
 }
@@ -75,6 +75,12 @@ struct AdaView: View {
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, big: big)
+                }
+                .frame(height: 34)
+            }
+            .frame(width: sz.width, height: sz.height, alignment: .top)
+            .overlay(alignment: .topTrailing) {
+                if big {   // genişleme dişliye yer açar
 Menu {
                             Toggle("Sabit açık", isOn: $state.pinned)
                             Picker("Tema", selection: $state.theme) {
@@ -94,11 +100,10 @@ Menu {
                                 .foregroundStyle(.white.opacity(0.75))
                         }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .opacity(big && (state.hovering || state.clipOpen) ? 1 : 0).allowsHitTesting(big)   // yalnızca fare adanın üstündeyken görünür
+                        
+                        .frame(height: 34).padding(.trailing, 9)
                 }
-                .frame(height: 34)
             }
-            .frame(width: sz.width, height: sz.height, alignment: .top)
             if state.clipOpen && big {
                 ClipView(store: state.clip).frame(width: Geo.clipW, height: Geo.clipH)
                     .transition(.opacity)

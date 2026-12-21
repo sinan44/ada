@@ -51,7 +51,7 @@ final class AppState: ObservableObject {
     let clip = ClipStore()
     /// Aktif modüller (sonraki görevler bunu besler).
     @Published var active: Set<Module> = []
-    @Published var pinned = (UserDefaults.standard.object(forKey: "pinned") as? Bool) ?? true {
+    @Published var pinned = (UserDefaults.standard.object(forKey: "pinned") as? Bool) ?? false {
         didSet { UserDefaults.standard.set(pinned, forKey: "pinned") }
     }
     @Published var theme: Theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .aurora {
@@ -87,7 +87,7 @@ final class AppState: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || clipOpen) ? .expanded : (notifying ? .notify : .icons) }
+    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : .icons) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] { [.music, .downloads].filter { active.contains($0) } }
 
