@@ -2,13 +2,12 @@ import SwiftUI
 import ImageIO
 
 enum ClipTab: String, CaseIterable {
-    case session = "Bu oturum", persistent = "Kalıcı", templates = "Şablonlar"
+    case session = "Bu oturum", persistent = "Kalıcı"
 }
 
 struct ClipView: View {
     @ObservedObject var store: ClipStore
     @State private var tab: ClipTab = .session
-    @State private var adding = false
     @FocusState private var searchFocus: Bool
 
     var body: some View {
@@ -18,16 +17,11 @@ struct ClipView: View {
                     ForEach(ClipTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                if tab == .templates {
-                    Button { adding.toggle(); if !adding { NotificationCenter.default.post(name: .adaTplReset, object: nil) } } label: {
-                        Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 18))
-                    }.buttonStyle(.plain).help("Yeni şablon ekle")
-                }
             }
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
-                TextField(tab == .templates ? "Şablon ara" : "Ara (görsellerdeki yazı dahil)", text: $store.query)
+                TextField("Ara (görsellerdeki yazı dahil)", text: $store.query)
                     .textFieldStyle(.plain).font(.system(size: 12)).focused($searchFocus)
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -65,7 +59,6 @@ struct ClipView: View {
                 GroupBar(store: store)
                 itemList(store.persistent, persistentTab: true)
             }
-        case .templates: TemplatesView(store: store, adding: $adding)
         }
     }
 
@@ -413,5 +406,37 @@ struct GroupBar: View {
             DispatchQueue.main.async { store.move(dbID: id, toGroup: g) }
         }
         return true
+    }
+}
+
+
+// MARK: - Şablonlar paneli (adadaki bağımsız Şablonlar ikonu)
+
+struct TemplatesPanel: View {
+    @ObservedObject var store: ClipStore
+    @State private var adding = false
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Şablonlar").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button { adding.toggle(); if !adding { NotificationCenter.default.post(name: .adaTplReset, object: nil) } } label: {
+                    Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 18))
+                }.buttonStyle(.plain).help("Yeni şablon ekle")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
+                TextField("Şablon ara", text: $store.query).textFieldStyle(.plain).font(.system(size: 12))
+                if !store.query.isEmpty {
+                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+            TemplatesView(store: store, adding: $adding)
+        }
+        .padding(10).foregroundStyle(.white)
+        .onAppear { store.query = "" }
+        .onExitCommand { NotificationCenter.default.post(name: .adaCloseClip, object: nil) }
     }
 }

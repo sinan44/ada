@@ -37,17 +37,17 @@ extension Module {
 enum Geo {
     static let clipW: CGFloat = 420, clipH: CGFloat = 340
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
-    static func iconsW(_ notch: CGSize, _ count: Int, big: Bool = false) -> CGFloat {
-        let s: CGFloat = big ? 1.0 : 0.8, e = CGFloat(count)
-        return max(notch.width, s * (22 * (5 + e) + 86 + 12 * (5 + e)) + 32 + (big ? 34 : 0))
+    static func iconsW(_ notch: CGSize, _ count: Int, stats: Int, big: Bool = false) -> CGFloat {
+        let s: CGFloat = big ? 1.0 : 0.8, n = CGFloat(count)
+        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 34 : 0))
     }
-    static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
+    static func size(_ m: AppState.Mode, notch: CGSize, count: Int, stats: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
         switch m {
         case .line: return CGSize(width: notch.width, height: 8)
-        case .icons: return CGSize(width: iconsW(notch, count), height: 34)
-        case .notify: return CGSize(width: iconsW(notch, count) + 20, height: 34)
-        case .expanded: return CGSize(width: iconsW(notch, count, big: true), height: 46)
+        case .icons: return CGSize(width: iconsW(notch, count, stats: stats), height: 34)
+        case .notify: return CGSize(width: iconsW(notch, count, stats: stats) + 20, height: 34)
+        case .expanded: return CGSize(width: iconsW(notch, count, stats: stats, big: true), height: 46)
         }
     }
 }
@@ -59,7 +59,7 @@ struct AdaView: View {
     var body: some View {
         let m = state.mode
         let theme = state.theme
-        let sz = Geo.size(m, notch: notch, count: state.extras.count, clip: state.clipOpen)
+        let sz = Geo.size(m, notch: notch, count: state.iconCount, stats: state.statsCount, clip: state.clipOpen)
         let big = m == .expanded
         let sc: CGFloat = big ? 1.0 : 0.8
         let ic: CGFloat = 22 * sc
@@ -69,28 +69,35 @@ struct AdaView: View {
             ZStack(alignment: .top) {
                 HStack(spacing: 12 * sc) {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
-                    aiSlot(size: ic, theme: theme)
-                        .onTapGesture { Log.w("tık: Yapay zekâ"); state.openAI() }
-                    modIcon(.clipboard, size: ic, theme: theme, dim: false)
-                        .onTapGesture { Log.w("tık: Pano"); state.togglePanel(.clip) }
-                    Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
+                    if state.shows(.ai) { aiSlot(size: ic, theme: theme)
+                        .onTapGesture { Log.w("tık: Yapay zekâ"); state.openAI() } }
+                    if state.shows(.clip) { modIcon(.clipboard, size: ic, theme: theme, dim: false)
+                        .onTapGesture { Log.w("tık: Pano"); state.togglePanel(.clip) } }
+                    if state.shows(.ask) { Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Sor"); state.onAsk?() }
-                    Image(systemName: "folder.fill").font(.system(size: 14 * sc))
+                        .onTapGesture { Log.w("tık: Sor"); state.onAsk?() } }
+                    if state.shows(.folder) { Image(systemName: "folder.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Klasör"); state.togglePanel(.shortcuts) }
-                    Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
+                        .onTapGesture { Log.w("tık: Klasör"); state.togglePanel(.shortcuts) } }
+                    if state.shows(.tools) { Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[2]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
-                        .onTapGesture { Log.w("tık: Araçlar"); state.togglePanel(.tools) }
+                        .onTapGesture { Log.w("tık: Araçlar"); state.togglePanel(.tools) } }
+                    if state.shows(.templates) { Image(systemName: "text.quote").font(.system(size: 14 * sc))
+                        .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Şablonlar"); state.togglePanel(.templates) } }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
-                    StatsView(stats: state.stats, sc: sc)
+                    StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram))
                     if big {   // genişleme dişliye yer açar
 Menu {
                             Toggle("Sabit açık", isOn: $state.pinned)
+                            Menu("Adadaki ikonlar") {
+                                ForEach(Slot.allCases, id: \.self) { Toggle($0.title, isOn: state.slotBinding($0)) }
+                            }
                             Picker("Tema", selection: $state.theme) {
                                 ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
                             }
@@ -161,6 +168,7 @@ extension AdaView {
         switch state.panelKind {
         case .shortcuts: ShortcutsPanel(store: state.shortcuts)
         case .tools: AccelView(store: state.accel)
+        case .templates: TemplatesPanel(store: state.clip)
         case .clip: ClipView(store: state.clip)
         }
     }
@@ -196,14 +204,15 @@ extension AdaView {
 struct StatsView: View {
     @ObservedObject var stats: SysStats
     let sc: CGFloat
+    let cpu: Bool, ram: Bool
     var body: some View {
-        HStack(spacing: 6) {
-            Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading)
-            Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading)
+        if cpu || ram { HStack(spacing: 6) {
+            if cpu { Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading) }
+            if ram { Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading) }
         }
         .font(.system(size: 10 * sc, weight: .medium, design: .rounded).monospacedDigit())
-        .labelStyle(CompactLabel()).frame(width: 86 * sc, alignment: .leading)
-        .foregroundStyle(.white.opacity(0.7))
+        .labelStyle(CompactLabel()).frame(width: (cpu && ram ? 86 : 40) * sc, alignment: .leading)
+        .foregroundStyle(.white.opacity(0.7)) }
     }
 }
 

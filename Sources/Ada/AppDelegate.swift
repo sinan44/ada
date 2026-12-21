@@ -193,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if dy <= notch.height { return dx <= Geo.clipW / 2 }
             return dx <= Geo.clipW / 2 && dy <= notch.height + 46 + Geo.clipH
         }
-        let hit = Geo.size(state.mode, notch: notch, count: state.extras.count)
+        let hit = Geo.size(state.mode, notch: notch, count: state.iconCount, stats: state.statsCount)
         let bodyW = hit.width, bodyH = hit.height
         if dy <= notch.height { return dx <= notch.width / 2 }
         return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)

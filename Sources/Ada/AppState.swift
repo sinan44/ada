@@ -61,16 +61,37 @@ enum AIApps {
     }
 }
 
+/// Adadaki ikonlar; her biri ayarlardan açılıp kapatılır (UserDefaults "island.show.<ad>", varsayılan açık).
+enum Slot: String, CaseIterable {
+    case ai, clip, ask, folder, tools, templates, cpu, ram
+    var title: String {
+        switch self {
+        case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: "Sor"; case .folder: "Klasör"
+        case .tools: "Araçlar"; case .templates: "Şablonlar"; case .cpu: "CPU %"; case .ram: "RAM %"
+        }
+    }
+    var isStat: Bool { self == .cpu || self == .ram }
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var hovering = false
+    @Published var shown: [String: Bool] = Dictionary(uniqueKeysWithValues: Slot.allCases.map {
+        ($0.rawValue, (UserDefaults.standard.object(forKey: "island.show." + $0.rawValue) as? Bool) ?? true) })
+    func shows(_ s: Slot) -> Bool { shown[s.rawValue] ?? true }
+    func slotBinding(_ s: Slot) -> Binding<Bool> {
+        Binding(get: { self.shows(s) }, set: { self.shown[s.rawValue] = $0; UserDefaults.standard.set($0, forKey: "island.show." + s.rawValue) })
+    }
+    /// Görünen ikon sayısı (istatistikler hariç; müzik/indirilenler dahil) ve istatistik sayısı.
+    var iconCount: Int { Slot.allCases.filter { !$0.isStat && shows($0) }.count + extras.count }
+    var statsCount: Int { Slot.allCases.filter { $0.isStat && shows($0) }.count }
     @Published var notifying = false
     @Published var clipOpen = false
     var onAsk: (() -> Void)?
     let clip = ClipStore()
     lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
-    enum PanelKind { case clip, shortcuts, tools }
+    enum PanelKind { case clip, shortcuts, tools, templates }
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {
@@ -164,7 +185,7 @@ final class AppState: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : .icons) }
+    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] { [.music, .downloads].filter { active.contains($0) } }
 
