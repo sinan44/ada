@@ -72,6 +72,7 @@ struct HelpView: View {
                     Spacer()
                     Button(L("Ayarlar'ı aç", "Open Settings")) { NotificationCenter.default.post(name: .adaOpenSettings, object: nil) }
                 }
+                Text("Ada \(AdaInfo.version) · " + L("Geliştiren: ", "Developed by ") + AdaInfo.developer + " · © 2026").font(.caption).foregroundStyle(.secondary)
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(minWidth: 560, minHeight: 480)
     }

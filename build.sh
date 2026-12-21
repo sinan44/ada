@@ -16,6 +16,9 @@ cat > $APP/Contents/Info.plist <<P
 <key>CFBundleExecutable</key><string>Ada</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Mehmet Sinan Şenlik</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ada, sesli dikte için mikrofonu yalnızca sen bastığında kullanır.</string>
@@ -26,5 +29,6 @@ cat > $APP/Contents/Info.plist <<P
 <key>NSSpeechRecognitionUsageDescription</key><string>Sesli dikte cihaz üstünde yazıya çevrilir.</string>
 </dict></plist>
 P
+mkdir -p $APP/Contents/Resources && cp assets/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 codesign --force --sign "${ADA_SIGN_ID:-$(security find-identity -p codesigning | grep -q "Ada Local Signing" && echo "Ada Local Signing" || echo -)}" --identifier com.sinan.ada $APP
 echo "Hazır: $PWD/$APP"

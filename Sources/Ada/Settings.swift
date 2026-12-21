@@ -133,7 +133,7 @@ struct SettingsView: View {
     static let items: [(String, String, String)] = [
         ("gearshape.fill", "Genel", "General"), ("circle.grid.3x3.fill", "Ada ikonları", "Island icons"), ("sparkles", "Yapay zekâ", "AI"),
         ("keyboard.fill", "Kısayollar", "Shortcuts"), ("bell.fill", "Bildirimler", "Notifications"), ("square.stack.3d.up.fill", "Modüller", "Modules"),
-        ("wand.and.stars", "Sihirli araç", "Magic tool"), ("lock.shield.fill", "Gizlilik", "Privacy")]
+        ("wand.and.stars", "Sihirli araç", "Magic tool"), ("lock.shield.fill", "Gizlilik", "Privacy"), ("info.circle.fill", "Hakkında", "About")]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -163,7 +163,8 @@ struct SettingsView: View {
                 case 4: NotifyTab(state: state)
                 case 5: ModulesTab(state: state)
                 case 6: MagicTab(state: state)
-                default: PrivacyTab(state: state)
+                case 7: PrivacyTab(state: state)
+                default: AboutTab()
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -237,7 +238,7 @@ private struct GeneralTab: View {
                     Spacer()
                     Button(L("Ada'dan çık", "Quit Ada"), role: .destructive) { NSApp.terminate(nil) }
                 }
-                Text("Ada 1.0 · " + L("Veriler yalnızca bu Mac'te tutulur; otomatik güncelleme ve izinsiz indirme yoktur.",
+                Text("Ada \(AdaInfo.version) · " + L("Veriler yalnızca bu Mac'te tutulur; otomatik güncelleme ve izinsiz indirme yoktur.",
                                       "Data stays on this Mac; no auto-update and no unrequested downloads.")).font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)

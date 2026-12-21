@@ -214,6 +214,7 @@ struct SetupView: View {
             }.frame(maxWidth: 360)
             Text(L("Fareyi çentiğin altındaki adanın üstüne getir. Bu sihirbazı Ayarlar › Genel'den yeniden açabilirsin.",
                    "Hover over the island under your notch. You can reopen this wizard from Settings › General.")).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(L("Ada'yı kullandığın için teşekkürler. — ", "Thanks for using Ada. — ") + AdaInfo.developer).font(.callout.weight(.medium))
         }
     }
 }
