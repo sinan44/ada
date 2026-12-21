@@ -314,7 +314,15 @@ enum Delivery {
         }
         Log.w("önde: \(ok) frontmost=\(ws.frontmostApplication?.bundleIdentifier ?? "-") want=\(want)")
         guard ok else { return "\(ai.name) öne gelmedi; yapıştırılmadı" }
-        try? await Task.sleep(for: .seconds(useApp ? 0.8 : 3.5))   // site yüklensin
+        if useApp { try? await Task.sleep(for: .seconds(0.8)) }
+        else {
+            // Site yüklenip giriş kutusu odaklanana kadar bekle (en çok 15 sn); sayfa erişilebilirliği açılır.
+            try? await Task.sleep(for: .seconds(1.5))
+            let got = await waitForInput(pid: ws.frontmostApplication?.processIdentifier ?? 0)
+            Log.w("giriş kutusu odakta: \(got)")
+            if !got { try? await Task.sleep(for: .seconds(2)) }
+            focusedInput = got
+        }
         guard ws.frontmostApplication?.bundleIdentifier == want else { return "Odak değişti; yapıştırılmadı" }
         if let imagePath, let data = try? Data(contentsOf: URL(fileURLWithPath: imagePath)) {
             let pb = NSPasteboard.general; pb.clearContents(); pb.setData(data, forType: .png); clip.syncChangeCount()
@@ -324,7 +332,35 @@ enum Delivery {
             let pb = NSPasteboard.general; pb.clearContents(); pb.setString(text, forType: .string); clip.syncChangeCount()
             paste(); try? await Task.sleep(for: .seconds(0.4))
         }
+        if !useApp, !focusedInput {
+            let pb = NSPasteboard.general; pb.clearContents(); pb.setString(text, forType: .string); clip.syncChangeCount()
+            return "Giriş kutusu bulunamadı: metin panoda, sayfaya tıklayıp ⌘V ile yapıştır"
+        }
         return nil
+    }
+
+    @MainActor static var focusedInput = false
+
+    /// Tarayıcıda odaktaki öğe bir metin alanı (adres çubuğu değil, sayfadaki kutu) olana kadar bekler.
+    @MainActor static func waitForInput(pid: pid_t) async -> Bool {
+        guard pid != 0 else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        for _ in 0..<40 {
+            var ref: CFTypeRef?
+            if AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &ref) == .success, let el = ref {
+                var role: CFTypeRef?; AXUIElementCopyAttributeValue(el as! AXUIElement, kAXRoleAttribute as CFString, &role)
+                var dom: CFTypeRef?; AXUIElementCopyAttributeValue(el as! AXUIElement, "AXDOMIdentifier" as CFString, &dom)
+                var desc: CFTypeRef?; AXUIElementCopyAttributeValue(el as! AXUIElement, kAXDescriptionAttribute as CFString, &desc)
+                Log.w("odak: role=\(role as? String ?? "-") dom=\(dom as? String ?? "-") desc=\(desc as? String ?? "-")")
+                let r = role as? String ?? ""
+                let isAddress = ((desc as? String) ?? "").lowercased().contains("adres") || ((desc as? String) ?? "").lowercased().contains("address")
+                if (r == "AXTextArea" || r == "AXTextField" || r == "AXComboBox") && !isAddress { return true }
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        return false
     }
 
     static func paste() {

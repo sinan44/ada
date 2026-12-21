@@ -388,14 +388,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func showSettings() {
+        state.clipOpen = false   // açık panel pencerenin üstünde kalmasın
         settingsHost.show(title: L("Ada Ayarları", "Ada Settings"), size: NSSize(width: 820, height: 600), min: NSSize(width: 760, height: 500)) { SettingsView(state: state) }
     }
     func showSetup() {
+        state.clipOpen = false
         setupHost.show(title: L("Ada Kurulum", "Ada Setup"), size: NSSize(width: 600, height: 480), min: NSSize(width: 560, height: 440)) {
             SetupView(state: state) { [weak self] in PrefStore.shared.set("setup.done", true); self?.setupHost.close() }
         }
     }
     func showHelp() {
+        state.clipOpen = false
         helpHost.show(title: L("Ada Yardım", "Ada Help"), size: NSSize(width: 640, height: 640), min: NSSize(width: 560, height: 480)) { HelpView() }
     }
 

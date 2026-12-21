@@ -375,8 +375,9 @@ final class ShelfStore: ObservableObject {
         guard let svc = NSSharingService(named: .sendViaAirDrop), svc.canPerform(withItems: urls) else {
             onToast?("AirDrop kullanılamıyor (Wi‑Fi ve Bluetooth açık mı?)"); return
         }
+        NotificationCenter.default.post(name: .adaCloseClip, object: nil)   // açık panel AirDrop penceresini örtmesin
         NSApp.activate(ignoringOtherApps: true)
-        svc.perform(withItems: urls)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { svc.perform(withItems: urls) }
     }
 }
 

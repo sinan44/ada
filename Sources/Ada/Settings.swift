@@ -633,6 +633,7 @@ final class WindowHost: NSObject, NSWindowDelegate {
         if let w = window { w.title = title; w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = title; w.isReleasedWhenClosed = false; w.delegate = self; w.minSize = min
+        w.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // ada panelinin (statusBar) üstünde
         w.contentView = NSHostingView(rootView: content())
         w.center(); w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
         window = w
