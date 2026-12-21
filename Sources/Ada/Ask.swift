@@ -75,11 +75,10 @@ struct AskView: View {
             Text(dict.error ?? (m.status.isEmpty ? "Hedefi seç: \(m.item == nil ? "soru" : "öğe ve soru") yapıştırılır, göndermek sana kalır (⌘↩ = \(Prefs.target.name))" : m.status))
                 .font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(12).frame(width: 400)
-        .background(Color.black.opacity(0.92))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(12).frame(maxWidth: 460)
         .environment(\.colorScheme, .dark)
-        .onAppear { focus = true }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { focus = true } }
+        .onDisappear { dict.stop() }
     }
 }
 
@@ -87,7 +86,6 @@ struct AskView: View {
 final class AskController {
     let clip: ClipStore
     var onDone: ((String) -> Void)?
-    private var panel: ShotPanel?
     private var model: AskModel?
 
     init(clip: ClipStore) {
@@ -95,34 +93,22 @@ final class AskController {
         AskHub.open = { [weak self] it in NotificationCenter.default.post(name: .adaCloseClip, object: nil); self?.show(item: it) }
     }
 
-    func toggle() { panel == nil ? show() : close() }
-    /// Açıksa öne getirir (yazılanı kaybetmez), değilse açar.
-    func showOrFocus() { if let p = panel { p.makeKeyAndOrderFront(nil) } else { show() } }
+    /// Sor artık adanın kendi panel alanında açılır (ayrı pencere yok). true: göster, false: gizle.
+    var present: ((Bool) -> Void)?
+    private(set) var current: AskModel?
+
+    func toggle() { current == nil ? show() : close() }
+    /// Açıksa aynı soruyla kalır (yazılanı kaybetmez), değilse açar.
+    func showOrFocus() { if current != nil { present?(true) } else { show() } }
 
     func show(item: ClipItem? = nil) {
-        close()
-        let m = AskModel(item: item); model = m
-        let view = AskView(m: m, clip: clip,
-                           onSend: { [weak self] ai in Task { await self?.send(ai) } },
-                           onClose: { [weak self] in self?.close() })
-        let host = NSHostingView(rootView: view)
-        let size = host.fittingSize
-        let s = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0]
-        let p = ShotPanel(contentRect: NSRect(x: s.frame.midX - size.width / 2, y: s.frame.maxY - size.height - s.safeAreaInsets.top - 46 - 10,   // adanın alt kenarının hemen altı
-                                              width: size.width, height: size.height),
-                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // adanın (statusBar) üstünde
-        p.contentView = host
-        p.onEsc = { [weak self] in self?.close() }
-        panel = p
-        NotificationCenter.default.post(name: .adaCloseClip, object: nil)   // açık ada paneli Sor'u örtmesin
-        Log.w("Sor paneli: \(p.frame) seviye=\(p.level.rawValue)")
-        p.orderFrontRegardless(); p.makeKey()
+        let m = AskModel(item: item); model = m; current = m
+        present?(true)
+        Log.w("Sor: adanın içinde açıldı")
     }
 
-    func close() {
-        panel?.orderOut(nil); panel?.contentView = nil; panel = nil; model = nil
-    }
+    func close() { current = nil; model = nil; present?(false) }
+    func sendFromView(_ ai: AI) { Task { await send(ai) } }
 
     func debugSend(_ ai: AI, _ t: String) { show(); model?.text = t; Task { await send(ai) } }
 
@@ -131,7 +117,7 @@ final class AskController {
         let text = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || m.item != nil else { m.status = "Önce soruyu yaz"; return }
         m.busy = true; m.status = "\(ai.name) açılıyor…"; Log.w("ask send \(ai.name) item=\(m.item?.kind.rawValue ?? "-") len=\(text.count)")
-        panel?.orderOut(nil)
+        present?(false)   // hedef uygulama öne gelirken ada paneli kapanır
         var img: String?, body = text
         if let it = m.item {
             if it.kind == .image { img = it.imagePath } else { body = text + "\n\n" + it.text }
@@ -140,7 +126,7 @@ final class AskController {
         Log.w("ask sonuç: \(err ?? "ok")")
         if let err {
             m.busy = false; m.status = err; onDone?(err)
-            panel?.orderFrontRegardless(); panel?.makeKey()
+            present?(true)
             return
         }
         if let it = m.item, it.kind == .image, let p = it.imagePath, let d = try? Data(contentsOf: URL(fileURLWithPath: p)) {

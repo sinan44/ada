@@ -108,10 +108,11 @@ final class AppState: ObservableObject {
     @Published var notifying = false
     @Published var clipOpen = false
     var onAsk: (() -> Void)?
+    var askCtl: AskController?
     let clip = ClipStore()
     lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
-    enum PanelKind { case clip, shortcuts, tools, templates, music, calendar, timer, shelf, magic, downloads, procs }
+    enum PanelKind { case ask, clip, shortcuts, tools, templates, music, calendar, timer, shelf, magic, downloads, procs }
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {

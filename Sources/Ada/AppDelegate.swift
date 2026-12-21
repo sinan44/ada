@@ -46,6 +46,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.clip.onToast = { [weak self] in self?.state.toast($0) }
         state.shortcuts.onToast = { [weak self] in self?.state.toast($0) }
         state.onAsk = { [weak self] in self?.ask.showOrFocus() }   // tekrar basınca kapanmaz
+        state.askCtl = ask
+        ask.present = { [weak self] on in
+            guard let s = self else { return }
+            if on {
+                s.state.panelKind = .ask; s.state.clipOpen = true; s.panel.makeKey()
+                // Yazı alanına klavye odağı (SwiftUI odağı nonactivating panelde gecikebiliyor): metin görünümünü bulup odakla.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    func find(_ v: NSView) -> NSTextView? { if let t = v as? NSTextView, t.isEditable { return t }; for c in v.subviews { if let t = find(c) { return t } }; return nil }
+                    if let cv = s.panel.contentView, let t = find(cv) { s.panel.makeKey(); s.panel.makeFirstResponder(t) }
+                    Log.w("Sor odak: key=\(s.panel.isKeyWindow) first=\(s.panel.firstResponder?.className ?? "-")")
+                }
+            }
+            else if s.state.panelKind == .ask { s.state.clipOpen = false }
+        }
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in
             MainActor.assumeIsolated {
                 if e.keyCode == 53, self?.state.clipOpen == true, e.window === self?.panel { self?.state.clipOpen = false; return nil }
@@ -149,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
+                Log.w("panelKind=\(s.state.panelKind) key=\(s.panel.isKeyWindow) first=\(s.panel.firstResponder?.className ?? "-")")
                 Log.w("hitMap: \(s.state.hitMap.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key):\(Int($0.value.minX))-\(Int($0.value.maxX))" }.joined(separator: " "))")
                 Log.w("strip=\(s.state.stripFrame) gear=\(s.state.gearFrame) info=\(s.state.infoFrame) panelX=\(s.panel.frame.minX)")
                 Log.w("info icon x=\(s.infoRect()?.minX ?? -1)...\(s.infoRect()?.maxX ?? -1) hotkeys shot=\(s.hotkey.key) sel=\(s.selHotkey.key) clipRunning=\(s.state.clip.running) bridge=\(s.bridge.running) lang=\(Lang.isTR ? "tr" : "en")")

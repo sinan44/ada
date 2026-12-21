@@ -194,6 +194,10 @@ struct AdaView: View {
 extension AdaView {
     @ViewBuilder var panelContent: some View {
         switch state.panelKind {
+        case .ask:
+            if let c = state.askCtl, let m = c.current {
+                AskView(m: m, clip: state.clip, onSend: { c.sendFromView($0) }, onClose: { c.close() }).id(ObjectIdentifier(m))
+            }
         case .shortcuts: ShortcutsPanel(store: state.shortcuts)
         case .tools: AccelView(store: state.accel)
         case .templates: TemplatesPanel(store: state.clip)
