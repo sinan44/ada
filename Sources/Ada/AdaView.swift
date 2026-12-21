@@ -39,7 +39,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, e = CGFloat(count)
-        return max(notch.width, s * (22 * (3 + e) + 86 + 12 * (3 + e)) + 32)
+        return max(notch.width, s * (22 * (3 + e) + 86 + 12 * (3 + e)) + 32 + (big ? 34 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
@@ -47,7 +47,7 @@ enum Geo {
         case .line: return CGSize(width: notch.width, height: 8)
         case .icons: return CGSize(width: iconsW(notch, count), height: 34)
         case .notify: return CGSize(width: iconsW(notch, count) + 20, height: 34)
-        case .expanded: return CGSize(width: iconsW(notch, count, big: true) + 48, height: 46)
+        case .expanded: return CGSize(width: iconsW(notch, count, big: true), height: 46)
         }
     }
 }
@@ -79,12 +79,7 @@ struct AdaView: View {
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, sc: sc)
-                }
-                .frame(height: 34)
-            }
-            .frame(width: sz.width, height: sz.height, alignment: .top)
-            .overlay(alignment: .topTrailing) {
-                if big {   // genişleme dişliye yer açar
+                    if big {   // genişleme dişliye yer açar
 Menu {
                             Toggle("Sabit açık", isOn: $state.pinned)
                             Picker("Tema", selection: $state.theme) {
@@ -101,13 +96,15 @@ Menu {
                             Button("Ada'dan çık") { NSApp.terminate(nil) }
                         } label: {
                             Image(systemName: "gearshape.fill").font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.75))
+                                .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
                         }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         
-                        .frame(height: 34).padding(.trailing, 9)
+                    }
                 }
+                .frame(height: 34)
             }
+            .frame(width: sz.width, height: sz.height, alignment: .top)
             if state.clipOpen && big {
                 ClipView(store: state.clip).frame(width: Geo.clipW, height: Geo.clipH)
                     .transition(.opacity)
@@ -173,3 +170,4 @@ struct StatsView: View {
 struct CompactLabel: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 2) { c.icon; c.title } }
 }
+
