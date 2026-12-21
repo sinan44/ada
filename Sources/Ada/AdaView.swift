@@ -37,7 +37,7 @@ extension Module {
 enum Geo {
     static let clipW: CGFloat = 420, clipH: CGFloat = 340
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
-    static func iconsW(_ notch: CGSize, _ count: Int) -> CGFloat { max(notch.width, 212 + CGFloat(count) * 34) }
+    static func iconsW(_ notch: CGSize, _ count: Int) -> CGFloat { max(notch.width, 220 + CGFloat(count) * 34) }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
         switch m {
@@ -157,11 +157,11 @@ struct StatsView: View {
     let big: Bool
     var body: some View {
         HStack(spacing: 6) {
-            Label("\(stats.cpu)%", systemImage: "cpu")
-            Label("\(stats.mem)%", systemImage: "memorychip")
+            Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40, alignment: .leading)
+            Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40, alignment: .leading)
         }
         .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-        .labelStyle(CompactLabel()).frame(width: 78, alignment: .leading)
+        .labelStyle(CompactLabel()).frame(width: 86, alignment: .leading)
         .foregroundStyle(.white.opacity(0.7))
     }
 }
