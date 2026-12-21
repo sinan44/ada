@@ -92,6 +92,10 @@ struct AdaView: View {
                         .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Şablonlar"); state.togglePanel(.templates) } }
+                    if state.shows(.shelf) { Image(systemName: "tray.full.fill").font(.system(size: 14 * sc))
+                        .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Raf"); state.togglePanel(.shelf) } }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { m in
                         Group {

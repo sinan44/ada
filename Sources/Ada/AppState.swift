@@ -79,13 +79,13 @@ enum Slot: String, CaseIterable {
         case .ai: "Yapay zekâ"; case .clip: "Pano"; case .ask: "Sor"; case .folder: "Klasör"
         case .tools: "Araçlar"; case .templates: "Şablonlar"; case .cpu: "CPU %"; case .ram: "RAM %"
         case .music: "Müzik (çalarken)"; case .calendar: "Takvim: sıradaki toplantı"; case .timer: "Pomodoro (çalışırken)"
-        case .shelf: "Dosya rafı (doluyken)"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
+        case .shelf: "Dosya rafı"; case .downloads: "Son indirilenler"; case .alert: "Kaynak uyarısı"
         }
     }
     var isStat: Bool { self == .cpu || self == .ram }
-    var isModule: Bool { [.music, .calendar, .timer, .shelf, .downloads, .alert].contains(self) }
+    var isModule: Bool { [.music, .calendar, .timer, .downloads, .alert].contains(self) }
     /// İzin gerektirenler varsayılan kapalı: kullanıcı açınca izin istenir.
-    var defaultOn: Bool { self != .calendar && self != .downloads }
+    var defaultOn: Bool { self != .calendar }
     var module: Module? {
         switch self { case .music: .music; case .calendar: .calendar; case .timer: .timer; case .shelf: .shelf; case .downloads: .downloads; default: nil }
     }
@@ -208,7 +208,7 @@ final class AppState: ObservableObject {
     var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] {
-        [.music, .calendar, .timer, .shelf, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }
+        [.music, .calendar, .timer, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }
     }
     func openModule(_ m: Module) {
         switch m {
@@ -250,7 +250,6 @@ final class AppState: ObservableObject {
             s.toast(p == .work ? "Pomodoro bitti, mola başladı" : "Mola bitti")
             s.notify(); s.playSound("Glass")
         }
-        shelf.onChange = { [weak self] in self?.setActive(.shelf, $0) }
         shelf.onToast = { [weak self] in self?.toast($0) }
         downloads.onActive = { [weak self] in self?.setActive(.downloads, $0) }
         if shows(.downloads) { downloads.start() }
