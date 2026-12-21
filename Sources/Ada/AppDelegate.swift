@@ -97,9 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let s = self?.state else { return }
-                let l = s.tipFrames.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key.prefix(8)) x=\(Int($0.value.minX)) w=\(Int($0.value.width)) y=\(Int($0.value.minY))" }
-                Log.w("frames mode=\(s.mode) hov=\(s.hovering): " + l.joined(separator: " | "))
+                guard let s = self else { return }
+                Log.w("frames mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
             }
         }
         dn.addObserver(forName: .init("ada.debug.ask"), object: nil, queue: .main) { [weak self] _ in
@@ -168,19 +167,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
     }
 
-    func updateTip(_ inside: Bool) {
-        var t: String?
-        if inside, !state.clipOpen {
-            let p = NSEvent.mouseLocation, f = panel.frame
-            let pt = CGPoint(x: p.x - f.minX, y: f.maxY - p.y)
-            t = state.tipFrames.first(where: { $0.value.contains(pt) })?.key
-        }
-        if state.tip != t { state.tip = t }
-    }
-
     func mouseMoved() {
         let inside = mouseInside()
-        updateTip(inside)
         panel.ignoresMouseEvents = !inside
         if inside {
             leaveTask?.cancel(); leaveTask = nil

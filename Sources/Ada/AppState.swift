@@ -47,8 +47,6 @@ final class AppState: ObservableObject {
     @Published var hovering = false
     @Published var notifying = false
     @Published var clipOpen = false
-    @Published var tip: String?
-    var tipFrames: [String: CGRect] = [:]
     var onAsk: (() -> Void)?
     let clip = ClipStore()
     /// Aktif modüller (sonraki görevler bunu besler).
@@ -89,7 +87,7 @@ final class AppState: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : .icons) }
+    var mode: Mode { (hovering || clipOpen) ? .expanded : (notifying ? .notify : .icons) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] { [.music, .downloads].filter { active.contains($0) } }
 

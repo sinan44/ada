@@ -71,15 +71,10 @@ struct AdaView: View {
                     Button { state.onAsk?() } label: {
                         Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(0.85)).frame(width: 22, height: 22)
-                    }.buttonStyle(.plain).tip("Sor: soruyu yaz veya dikte et, sonra Claude · ChatGPT · Gemini seç")
+                    }.buttonStyle(.plain)
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, big: big)
-                }
-                .frame(height: 34)
-            }
-            .frame(width: sz.width, height: sz.height, alignment: .top)
-            .overlay(alignment: .topTrailing) {
 Menu {
                             Toggle("Sabit açık", isOn: $state.pinned)
                             Picker("Tema", selection: $state.theme) {
@@ -100,9 +95,10 @@ Menu {
                         }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                         .opacity(big && (state.hovering || state.clipOpen) ? 1 : 0).allowsHitTesting(big)   // yalnızca fare adanın üstündeyken görünür
-                        .tip("Ayarlar")
-                .frame(height: 34).padding(.trailing, 12)
+                }
+                .frame(height: 34)
             }
+            .frame(width: sz.width, height: sz.height, alignment: .top)
             if state.clipOpen && big {
                 ClipView(store: state.clip).frame(width: Geo.clipW, height: Geo.clipH)
                     .transition(.opacity)
@@ -129,20 +125,6 @@ Menu {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .overlay {
-            GeometryReader { g in
-                if state.toastText == nil, let t = state.tip, let f = state.tipFrames[t] {
-                    Text(t).font(.system(size: 11, weight: .medium)).foregroundStyle(.white).fixedSize()
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.black, in: Capsule())
-                        .overlay(Capsule().stroke(theme.colors[0].opacity(0.5), lineWidth: 1))
-                        .position(x: min(max(f.midX, 90), g.size.width - 90), y: notch.height + sz.height + 18)
-                        .allowsHitTesting(false)
-                }
-            }
-        }
-        .coordinateSpace(name: "ada")
-        .onPreferenceChange(TipKey.self) { state.tipFrames = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.toastText)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: m)
@@ -161,7 +143,6 @@ extension AdaView {
                     .foregroundStyle(mod.color(theme).opacity(dim ? 0.4 : 1))
             }
         }
-        .tip(mod.label)
         .contentShape(Rectangle())
     }
 }
@@ -177,22 +158,9 @@ struct StatsView: View {
         .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
         .labelStyle(CompactLabel()).frame(width: 78, alignment: .leading)
         .foregroundStyle(.white.opacity(0.7))
-        .tip(String(format: "RAM: %.1f / %.0f GB (%%%d) · CPU: %%%d", stats.usedGB, stats.totalGB, stats.mem, stats.cpu).replacingOccurrences(of: ".", with: ","))
     }
 }
 
 struct CompactLabel: LabelStyle {
     func makeBody(configuration c: Configuration) -> some View { HStack(spacing: 2) { c.icon; c.title } }
-}
-
-struct TipKey: PreferenceKey {
-    static var defaultValue: [String: CGRect] = [:]
-    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
-}
-
-extension View {
-    /// Kendi ipucu: sistem .help yerine; fare konumu AppDelegate'te kare listesiyle eşleştirilir.
-    func tip(_ text: String) -> some View {
-        background(GeometryReader { g in Color.clear.preference(key: TipKey.self, value: [text: g.frame(in: .named("ada"))]) })
-    }
 }
