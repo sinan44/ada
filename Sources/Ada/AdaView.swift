@@ -37,14 +37,17 @@ extension Module {
 enum Geo {
     static let clipW: CGFloat = 420, clipH: CGFloat = 340
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
-    static func iconsW(_ notch: CGSize, _ count: Int) -> CGFloat { max(notch.width, 220 + CGFloat(count) * 34) }
+    static func iconsW(_ notch: CGSize, _ count: Int, big: Bool = false) -> CGFloat {
+        let s: CGFloat = big ? 1.0 : 0.8, e = CGFloat(count)
+        return max(notch.width, s * (22 * (3 + e) + 86 + 12 * (3 + e)) + 32)
+    }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
         switch m {
         case .line: return CGSize(width: notch.width, height: 8)
         case .icons: return CGSize(width: iconsW(notch, count), height: 34)
         case .notify: return CGSize(width: iconsW(notch, count) + 20, height: 34)
-        case .expanded: return CGSize(width: iconsW(notch, count) + 48, height: 46)
+        case .expanded: return CGSize(width: iconsW(notch, count, big: true) + 48, height: 46)
         }
     }
 }
@@ -58,23 +61,24 @@ struct AdaView: View {
         let theme = state.theme
         let sz = Geo.size(m, notch: notch, count: state.extras.count, clip: state.clipOpen)
         let big = m == .expanded
-        let ic: CGFloat = 20
+        let sc: CGFloat = big ? 1.0 : 0.8
+        let ic: CGFloat = 22 * sc
         VStack(spacing: 0) {
             Spacer(minLength: 0).frame(height: notch.height)
             VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                HStack(spacing: 12) {
+                HStack(spacing: 12 * sc) {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
                     modIcon(.claude, size: ic, theme: theme, dim: !state.active.contains(.claude))
                     modIcon(.clipboard, size: ic, theme: theme, dim: false)
                         .onTapGesture { state.clipOpen.toggle() }
                     Button { state.onAsk?() } label: {
-                        Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14))
-                            .foregroundStyle(.white.opacity(0.85)).frame(width: 22, height: 22)
+                        Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
+                            .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
                     }.buttonStyle(.plain)
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
-                    StatsView(stats: state.stats, big: big)
+                    StatsView(stats: state.stats, sc: sc)
                 }
                 .frame(height: 34)
             }
@@ -142,9 +146,9 @@ extension AdaView {
     func modIcon(_ mod: Module, size: CGFloat, theme: Theme, dim: Bool) -> some View {
         Group {
             if let img = mod.appIcon {
-                Image(nsImage: img).resizable().scaledToFit().frame(width: 20, height: 20).frame(width: 22, height: 22).opacity(dim ? 0.4 : 1)
+                Image(nsImage: img).resizable().scaledToFit().frame(width: size * 0.9, height: size * 0.9).frame(width: size, height: size).opacity(dim ? 0.4 : 1)
             } else {
-                Image(systemName: mod.symbol).font(.system(size: 16, weight: .semibold)).frame(width: 22, height: 22)
+                Image(systemName: mod.symbol).font(.system(size: size * 0.73, weight: .semibold)).frame(width: size, height: size)
                     .foregroundStyle(mod.color(theme).opacity(dim ? 0.4 : 1))
             }
         }
@@ -154,14 +158,14 @@ extension AdaView {
 
 struct StatsView: View {
     @ObservedObject var stats: SysStats
-    let big: Bool
+    let sc: CGFloat
     var body: some View {
         HStack(spacing: 6) {
-            Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40, alignment: .leading)
-            Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40, alignment: .leading)
+            Label("\(stats.cpu)%", systemImage: "cpu").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading)
+            Label("\(stats.mem)%", systemImage: "memorychip").lineLimit(1).fixedSize().frame(width: 40 * sc, alignment: .leading)
         }
-        .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
-        .labelStyle(CompactLabel()).frame(width: 86, alignment: .leading)
+        .font(.system(size: 10 * sc, weight: .medium, design: .rounded).monospacedDigit())
+        .labelStyle(CompactLabel()).frame(width: 86 * sc, alignment: .leading)
         .foregroundStyle(.white.opacity(0.7))
     }
 }
