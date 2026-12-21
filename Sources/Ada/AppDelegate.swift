@@ -1,0 +1,237 @@
+import AppKit
+import SwiftUI
+import ServiceManagement
+import Combine
+
+final class AdaPanel: NSPanel { override var canBecomeKey: Bool { true } }
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let state = AppState()
+    var panel: NSPanel!
+    var hostSize = CGSize(width: 420, height: 90)
+    var notch = CGSize(width: 190, height: 32)
+    var statusItem: NSStatusItem!
+
+    var cancellables = Set<AnyCancellable>()
+    lazy var shot = ShotController(clip: state.clip)
+    lazy var ask = AskController(clip: state.clip)
+    let hotkey = HotKeyMonitor()
+    let selHotkey = HotKeyMonitor(rightCmd: true)
+    lazy var sel = SelectionController(clip: state.clip)
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        setupPanel()
+        shot.theme = { [weak self] in self?.state.theme ?? .aurora }
+        shot.onDone = { [weak self] in self?.state.toast($0) }
+        ask.onDone = { [weak self] in self?.state.toast($0) }
+        state.clip.onToast = { [weak self] in self?.state.toast($0) }
+        state.onAsk = { [weak self] in self?.ask.toggle() }
+        hotkey.onTrigger = { [weak self] in self?.shot.begin() }
+        hotkey.start()
+        sel.onDone = { [weak self] in self?.state.toast($0) }
+        selHotkey.onTrigger = { [weak self] in self?.sel.begin() }
+        selHotkey.start()
+        if !AXIsProcessTrusted() { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+        state.clip.onNew = { [weak self] in self?.state.clipFlash() }
+        state.clip.start()
+        state.startStats()
+        let claudeID = "com.anthropic.claudefordesktop"
+        func syncClaude() { if NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == claudeID }) { state.active.insert(.claude) } else { state.active.remove(.claude) } }
+        syncClaude()
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { n in
+                let id = (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                if id == claudeID { MainActor.assumeIsolated { syncClaude() } }
+            }
+        }
+        state.$clipOpen.dropFirst().sink { [weak self] open in
+            guard let self else { return }
+            if open { self.reposition(); self.panel.makeKey() }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if !self.state.clipOpen { self.reposition() } } }
+        }.store(in: &cancellables)
+        NotificationCenter.default.addObserver(forName: .adaCloseClip, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state.clipOpen = false }
+        }
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.state.clipOpen == true, self?.mouseInside() == false { self?.state.clipOpen = false } }
+        }
+        registerLogin()
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reposition() }
+        }
+        let dn = DistributedNotificationCenter.default()
+        dn.addObserver(forName: .init("ada.debug.active"), object: nil, queue: .main) { [weak self] n in
+            let names = (n.object as? String)?.split(separator: ",").map(String.init) ?? []
+            MainActor.assumeIsolated { self?.state.active = Set(names.compactMap(Module.init(rawValue:))) }
+        }
+        dn.addObserver(forName: .init("ada.debug.notify"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state.notify() }
+        }
+        dn.addObserver(forName: .init("ada.debug.clip"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { self?.state.clipOpen = (n.object as? String) != "close" }
+        }
+        dn.addObserver(forName: .init("ada.debug.dump"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let c = self?.state.clip else { return }
+                let q = (n.object as? String) ?? ""
+                c.query = q
+                var out = "q=\(q) session=\(c.session.count) filtered=\(c.filteredSession().count) persistent=\(c.persistent.count)\n"
+                for i in c.filteredSession().prefix(10) { out += "S \(i.kind) \(i.persistent) [\(i.text.prefix(30))] ocr=[\(i.ocr.replacingOccurrences(of: "\n", with: " "))]\n" }
+                for i in c.persistent.prefix(10) { out += "P \(i.kind) [\(i.text.prefix(30))] ocr=[\(i.ocr.prefix(30))] img=\(i.imagePath ?? "-")\n" }
+                try? out.write(toFile: NSHomeDirectory() + "/Library/Caches/Ada/dump.txt", atomically: true, encoding: .utf8)
+            }
+        }
+        dn.addObserver(forName: .init("ada.debug.persist"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if let c = self?.state.clip, let i = Int((n.object as? String) ?? "0"), i < c.session.count { c.persist(c.session[i]) } }
+        }
+        dn.addObserver(forName: .init("ada.debug.shot"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if let p = n.object as? String { self?.shot.present(p) } else { self?.shot.begin() } }
+        }
+        dn.addObserver(forName: .init("ada.debug.asksend"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if let a = AI(rawValue: (n.object as? String) ?? "claude") { self?.ask.debugSend(a, "test sorusu") } }
+        }
+        dn.addObserver(forName: .init("ada.debug.sel"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sel.begin() }
+        }
+        dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let s = self?.state else { return }
+                let l = s.tipFrames.sorted { $0.value.minX < $1.value.minX }.map { "\($0.key.prefix(8)) x=\(Int($0.value.minX)) w=\(Int($0.value.width)) y=\(Int($0.value.minY))" }
+                Log.w("frames mode=\(s.mode) hov=\(s.hovering): " + l.joined(separator: " | "))
+            }
+        }
+        dn.addObserver(forName: .init("ada.debug.ask"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ask.show() }
+        }
+        dn.addObserver(forName: .init("ada.debug.clear"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state.active = [] }
+        }
+    }
+
+    func screen() -> NSScreen { NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main ?? NSScreen.screens[0] }
+
+    func measureNotch(_ s: NSScreen) {
+        if s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea {
+            notch = CGSize(width: s.frame.width - l.width - r.width, height: s.safeAreaInsets.top)
+        } else {
+            notch = CGSize(width: 190, height: 0) // çentiksiz ekran: menü çubuğu altına değil üst kenara
+        }
+    }
+
+    func setupPanel() {
+        let s = screen(); measureNotch(s)
+        panel = AdaPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.ignoresMouseEvents = true   // yalnızca görünen alanın üstündeyken tıklama alır
+        panel.contentView = NSHostingView(rootView: AdaView(state: state, notch: notch))
+        NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.mouseMoved() }
+        }
+        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] e in
+            MainActor.assumeIsolated { self?.mouseMoved() }; return e
+        }
+        reposition()
+        panel.orderFrontRegardless()
+    }
+
+    func reposition() {
+        let s = screen(); measureNotch(s)
+        let open = state.clipOpen
+        let w = open ? Geo.clipW + 40 : notch.width + 240
+        let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 100
+        panel.setFrame(NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - h, width: w, height: h), display: true)
+        (panel.contentView as? NSHostingView<AdaView>)?.rootView = AdaView(state: state, notch: notch)
+    }
+
+    var leaveTask: Task<Void, Never>?
+    var enterTask: Task<Void, Never>?
+
+    /// Fare gerçekten görünen adanın (çentik + gövde) içinde mi?
+    func mouseInside() -> Bool {
+        let s = screen(), p = NSEvent.mouseLocation
+        let dx = abs(p.x - s.frame.midX), dy = s.frame.maxY - p.y
+        guard dy >= 0 else { return false }
+        if state.clipOpen {
+            if dy <= notch.height { return dx <= Geo.clipW / 2 }
+            return dx <= Geo.clipW / 2 && dy <= notch.height + 46 + Geo.clipH
+        }
+        let hit = Geo.size(state.mode, notch: notch, count: state.extras.count)
+        let bodyW = hit.width, bodyH = hit.height
+        if dy <= notch.height { return dx <= notch.width / 2 }
+        return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
+    }
+
+    func updateTip(_ inside: Bool) {
+        var t: String?
+        if inside, !state.clipOpen {
+            let p = NSEvent.mouseLocation, f = panel.frame
+            let pt = CGPoint(x: p.x - f.minX, y: f.maxY - p.y)
+            t = state.tipFrames.first(where: { $0.value.contains(pt) })?.key
+        }
+        if state.tip != t { state.tip = t }
+    }
+
+    func mouseMoved() {
+        let inside = mouseInside()
+        updateTip(inside)
+        panel.ignoresMouseEvents = !inside
+        if inside {
+            leaveTask?.cancel(); leaveTask = nil
+            if !state.hovering, enterTask == nil {
+                enterTask = Task { @MainActor in   // kısa bekleme: yanlışlıkla açılmasın
+                    try? await Task.sleep(for: .milliseconds(150))
+                    if !Task.isCancelled, self.mouseInside() { self.state.hovering = true }
+                    self.enterTask = nil
+                }
+            }
+        } else {
+            enterTask?.cancel(); enterTask = nil
+            if state.hovering, leaveTask == nil {
+                leaveTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    if !Task.isCancelled, !self.mouseInside() { self.state.hovering = false; self.panel.ignoresMouseEvents = true }
+                    self.leaveTask = nil
+                }
+            }
+        }
+    }
+
+    @objc func togglePin(_ s: NSMenuItem) {
+        state.pinned.toggle(); s.state = state.pinned ? .on : .off
+    }
+
+    @objc func pickTheme(_ s: NSMenuItem) {
+        if let t = Theme(rawValue: s.representedObject as? String ?? "") { state.theme = t }
+    }
+
+    func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "circle.dotted", accessibilityDescription: "Ada")
+        let menu = NSMenu()
+        let pin = NSMenuItem(title: "Sabit açık", action: #selector(togglePin(_:)), keyEquivalent: "")
+        pin.target = self; pin.state = state.pinned ? .on : .off; menu.addItem(pin)
+        let themeItem = NSMenuItem(title: "Tema", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        for t in Theme.allCases {
+            let i = NSMenuItem(title: t.name, action: #selector(pickTheme(_:)), keyEquivalent: "")
+            i.target = self; i.representedObject = t.rawValue; sub.addItem(i)
+        }
+        themeItem.submenu = sub; menu.addItem(themeItem); menu.addItem(.separator())
+        menu.addItem(withTitle: "Ada'dan çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        statusItem.menu = menu
+    }
+
+    func registerLogin() {
+        // Yalnızca .app paketi olarak çalışırken geçerli.
+        if Bundle.main.bundlePath.hasSuffix(".app"), SMAppService.mainApp.status != .enabled {
+            try? SMAppService.mainApp.register()
+        }
+    }
+}
