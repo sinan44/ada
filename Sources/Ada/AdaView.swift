@@ -39,7 +39,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, e = CGFloat(count)
-        return max(notch.width, s * (22 * (4 + e) + 86 + 12 * (4 + e)) + 32 + (big ? 34 : 0))
+        return max(notch.width, s * (22 * (5 + e) + 86 + 12 * (5 + e)) + 32 + (big ? 34 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
@@ -81,6 +81,10 @@ struct AdaView: View {
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Klasör"); state.togglePanel(.shortcuts) }
+                    Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
+                        .foregroundStyle(theme.colors[2]).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Araçlar"); state.togglePanel(.tools) }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, sc: sc)
@@ -154,7 +158,11 @@ Menu {
 
 extension AdaView {
     @ViewBuilder var panelContent: some View {
-        if state.panelKind == .shortcuts { ShortcutsPanel(store: state.shortcuts) } else { ClipView(store: state.clip, accel: state.accel) }
+        switch state.panelKind {
+        case .shortcuts: ShortcutsPanel(store: state.shortcuts)
+        case .tools: AccelView(store: state.accel)
+        case .clip: ClipView(store: state.clip)
+        }
     }
     /// İlk yuva: açık olan yapay zekâ uygulamasının gerçek logosu (yoksa soluk Claude).
     @ViewBuilder

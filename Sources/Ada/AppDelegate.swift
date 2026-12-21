@@ -123,6 +123,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for (g, l) in s.state.shortcuts.groups() { Log.w("grup \(g.title) logo=\(g.logo != nil): \(l.map { $0.name })") }
             }
         }
+        dn.addObserver(forName: .init("ada.debug.tools"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { self?.state.panelKind = .tools; self?.state.clipOpen = (n.object as? String) != "close" }
+        }
         dn.addObserver(forName: .init("ada.debug.clear"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.state.active = [] }
         }

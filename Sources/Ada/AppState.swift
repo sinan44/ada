@@ -70,7 +70,7 @@ final class AppState: ObservableObject {
     let clip = ClipStore()
     lazy var accel = AccelStore(clip: clip)
     let shortcuts = ShortcutStore()
-    enum PanelKind { case clip, shortcuts }
+    enum PanelKind { case clip, shortcuts, tools }
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {

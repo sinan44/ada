@@ -68,6 +68,9 @@ final class AccelStore: ObservableObject {
     @Published var notes: [QuickNote] = []
     @Published var expandOn: Bool { didSet { UserDefaults.standard.set(expandOn, forKey: "accel.expand"); onExpandChange?() } }
     @Published var trusted = AXIsProcessTrusted()
+    /// Global kısayol tuşları (⌃⌥V, ⌃⌥N): varsayılan kapalı (çakışma riski).
+    @Published var hotkeysOn: Bool { didSet { UserDefaults.standard.set(hotkeysOn, forKey: "accel.hotkeys"); onHotkeysChange?() } }
+    var onHotkeysChange: (() -> Void)?
     var onToast: ((String) -> Void)?
     var onExpandChange: (() -> Void)?
     private let db: DB?
@@ -75,6 +78,7 @@ final class AccelStore: ObservableObject {
 
     init(clip: ClipStore) {
         self.clip = clip
+        hotkeysOn = (UserDefaults.standard.object(forKey: "accel.hotkeys") as? Bool) ?? false
         expandOn = (UserDefaults.standard.object(forKey: "accel.expand") as? Bool) ?? true
         let path = NSHomeDirectory() + "/Library/Application Support/Ada/ada.sqlite"
         db = DB(path: path)
@@ -280,6 +284,7 @@ enum GlobalKeys {
         guard st == noErr else { Log.w("kısayol kaydedilemedi id=\(id) st=\(st)"); return false }
         refs.append(ref); actions[id] = a; return true
     }
+    static func unregisterAll() { refs.forEach { if let r = $0 { UnregisterEventHotKey(r) } }; refs = []; actions = [:] }
 }
 
 // MARK: - Denetleyici (düz yapıştır + hızlı not)
@@ -305,6 +310,13 @@ final class AccelController {
 
     func start() {
         expander.apply()
+        store.onHotkeysChange = { [weak self] in self?.applyKeys() }
+        applyKeys()
+    }
+
+    func applyKeys() {
+        GlobalKeys.unregisterAll()
+        guard store.hotkeysOn else { return }
         let ok1 = GlobalKeys.register(id: 1, code: 9, mods: UInt32(controlKey | optionKey)) { [weak self] in self?.plainPaste() }   // ⌃⌥V
         let ok2 = GlobalKeys.register(id: 2, code: 45, mods: UInt32(controlKey | optionKey)) { [weak self] in self?.noteToggle() }   // ⌃⌥N
         if !ok1 || !ok2 { onDone?("Kısayol tuşu başka uygulamada kullanımda (⌃⌥V / ⌃⌥N)") }
@@ -378,12 +390,12 @@ struct NoteView: View {
     }
 }
 
-// MARK: - Pano panelindeki "Araçlar" sekmesi
+// MARK: - Araçlar paneli (adadaki bağımsız Araçlar ikonu)
 
 struct AccelView: View {
     @ObservedObject var store: AccelStore
-    enum Sec: String, CaseIterable { case snip = "Kısaltmalar", tr = "Dönüştür", notes = "Notlar" }
-    @State private var sec: Sec = .snip
+    enum Page { case home, transform, snippets, notes }
+    @State private var page: Page = .home
     @State private var adding = false
     @State private var editID: Int64?
     @State private var trig = ""
@@ -391,30 +403,84 @@ struct AccelView: View {
     @State private var err = ""
 
     var body: some View {
-        VStack(spacing: 6) {
-            Picker("", selection: $sec) { ForEach(Sec.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden()
-            switch sec {
-            case .snip: snippets
-            case .tr: transforms
+        VStack(spacing: 8) {
+            header
+            switch page {
+            case .home: home
+            case .transform: transforms
+            case .snippets: snippets
             case .notes: notes
             }
         }
-        .onAppear { store.trusted = AXIsProcessTrusted() }
+        .padding(10).foregroundStyle(.white)
+        .onAppear { store.trusted = AXIsProcessTrusted(); page = .home }
+        .onExitCommand { NotificationCenter.default.post(name: .adaCloseClip, object: nil) }
     }
 
-    var snippets: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Toggle("Kısaltmaları genişlet", isOn: $store.expandOn).toggleStyle(.switch).controlSize(.mini)
-                    .font(.system(size: 11))
-                Spacer()
+    var header: some View {
+        HStack(spacing: 6) {
+            if page != .home {
+                Button { page = .home; adding = false; reset() } label: { Image(systemName: "chevron.left") }.buttonStyle(.plain)
+            }
+            Text(page == .home ? "Araçlar" : page == .transform ? "Dönüştür" : page == .snippets ? "Kısaltmalar" : "Notlar")
+                .font(.system(size: 13, weight: .semibold))
+            Spacer()
+            if page == .snippets {
                 Button { adding.toggle(); if !adding { reset() } } label: {
                     Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 16))
                 }.buttonStyle(.plain).help("Yeni kısaltma")
             }
+        }.frame(height: 22)
+    }
+
+    func big(_ title: String, _ icon: String, _ help: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 22))
+                Text(title).font(.system(size: 12, weight: .medium))
+            }.frame(maxWidth: .infinity).frame(height: 76)
+                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(help)
+    }
+
+    func row(_ title: String, _ detail: String, _ icon: String, _ p: Page) -> some View {
+        Button { page = p } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 22).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 12))
+                Spacer()
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.system(size: 10)).foregroundStyle(.secondary)
+            }.padding(.horizontal, 10).padding(.vertical, 9)
+                .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    var home: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                big("Düz yapıştır", "doc.plaintext", "Panodaki metni biçimsiz yapıştırır") {
+                    NotificationCenter.default.post(name: .adaCloseClip, object: nil)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { NotificationCenter.default.post(name: .adaPlainPaste, object: nil) }
+                }
+                big("Hızlı not", "square.and.pencil", "Yeni not yaz") { NotificationCenter.default.post(name: .adaQuickNote, object: nil) }
+                big("Dönüştür", "wand.and.stars", "Panodaki metni dönüştür") { page = .transform }
+            }
+            row("Kısaltmalar", store.expandOn ? "\(store.snippets.count) açık" : "kapalı", "text.cursor", .snippets)
+            row("Notlar", "\(store.notes.count)", "note.text", .notes)
+            Spacer(minLength: 0)
+            Toggle(isOn: $store.hotkeysOn) {
+                Text("Kısayol tuşları: ⌃⌥V düz yapıştır · ⌃⌥N not").font(.system(size: 10)).foregroundStyle(.secondary)
+            }.toggleStyle(.switch).controlSize(.mini).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    var snippets: some View {
+        VStack(spacing: 6) {
+            Toggle("Yazarken kısaltmaları genişlet", isOn: $store.expandOn).toggleStyle(.switch).controlSize(.mini)
+                .font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .leading)
             if !store.trusted && store.expandOn {
-                Text("Kısaltmalar için Sistem Ayarları ▸ Gizlilik ▸ Erişilebilirlik'te Ada'yı aç.")
+                Text("Erişilebilirlik izni gerekli: Sistem Ayarları ▸ Gizlilik ▸ Erişilebilirlik ▸ Ada.")
                     .font(.system(size: 10)).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
             }
             if adding {
@@ -423,7 +489,7 @@ struct AccelView: View {
                     TextEditor(text: $body_).font(.system(size: 12)).scrollContentBackground(.hidden)
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 6)).frame(height: 56)
                     HStack {
-                        Text(err.isEmpty ? "{tarih} ve {saat} yazılırsa o an doldurulur" : err)
+                        Text(err.isEmpty ? "{tarih} ve {saat} o an doldurulur" : err)
                             .font(.system(size: 10)).foregroundStyle(err.isEmpty ? .secondary : Color.orange)
                         Spacer()
                         Button(editID == nil ? "Kaydet" : "Güncelle") {
@@ -439,7 +505,7 @@ struct AccelView: View {
                     }
                 }
             }.scrollIndicators(.never)
-            Text("Her uygulamada yazarken genişler. Şifre alanlarında ve hariç tutulan uygulamalarda çalışmaz.")
+            Text("Şifre alanlarında ve hariç tutulan uygulamalarda çalışmaz.")
                 .font(.system(size: 9)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -447,29 +513,26 @@ struct AccelView: View {
 
     var transforms: some View {
         VStack(spacing: 6) {
-            Text("Panodaki metni dönüştürür; sonucu panoya yazar.").font(.system(size: 10)).foregroundStyle(.secondary)
+            Text("Panodaki metin dönüşür, sonuç panoya yazılır.").font(.system(size: 10)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     ForEach(Transform.allCases, id: \.self) { t in
                         Button { store.transformClipboard(t) } label: {
                             Label(t.title, systemImage: t.icon).font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .leading)
-                        }.buttonStyle(.bordered).controlSize(.regular)
+                                .padding(.horizontal, 8).padding(.vertical, 7)
+                                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                     }
                 }
-                Button { NotificationCenter.default.post(name: .adaPlainPaste, object: nil) } label: {
-                    Label("Düz metin olarak yapıştır", systemImage: "doc.plaintext").font(.system(size: 11)).frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.bordered).padding(.top, 4)
-                    .help("Biçimsiz yapıştırır (önceki uygulamaya)")
             }.scrollIndicators(.never)
-            Text("Düz yapıştır: ⌃⌥V  ·  Hızlı not: ⌃⌥N").font(.system(size: 10)).foregroundStyle(.secondary)
         }
     }
 
     var notes: some View {
         VStack(spacing: 6) {
             Button { NotificationCenter.default.post(name: .adaQuickNote, object: nil) } label: {
-                Label("Yeni not (⌃⌥N)", systemImage: "square.and.pencil").font(.system(size: 11)).frame(maxWidth: .infinity)
+                Label("Yeni not", systemImage: "square.and.pencil").font(.system(size: 11)).frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent).tint(.gray.opacity(0.5))
             if store.notes.isEmpty {
                 Text("Henüz not yok.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -2,12 +2,11 @@ import SwiftUI
 import ImageIO
 
 enum ClipTab: String, CaseIterable {
-    case session = "Bu oturum", persistent = "Kalıcı", templates = "Şablonlar", tools = "Araçlar"
+    case session = "Bu oturum", persistent = "Kalıcı", templates = "Şablonlar"
 }
 
 struct ClipView: View {
     @ObservedObject var store: ClipStore
-    @ObservedObject var accel: AccelStore
     @State private var tab: ClipTab = .session
     @State private var adding = false
     @FocusState private var searchFocus: Bool
@@ -26,7 +25,7 @@ struct ClipView: View {
                 }
             }
 
-            if tab != .tools { HStack(spacing: 6) {
+            HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
                 TextField(tab == .templates ? "Şablon ara" : "Ara (görsellerdeki yazı dahil)", text: $store.query)
                     .textFieldStyle(.plain).font(.system(size: 12)).focused($searchFocus)
@@ -40,7 +39,7 @@ struct ClipView: View {
                 }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7)) }
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
 
             ZStack(alignment: .bottom) {
                 content
@@ -63,7 +62,6 @@ struct ClipView: View {
         case .session: itemList(store.filteredSession(), persistentTab: false)
         case .persistent: itemList(store.persistent, persistentTab: true)
         case .templates: TemplatesView(store: store, adding: $adding)
-        case .tools: AccelView(store: accel)
         }
     }
 
