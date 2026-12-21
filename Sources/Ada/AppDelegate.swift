@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge.start()
         state.$clipOpen.dropFirst().sink { [weak self] open in
             guard let self else { return }
-            if open { self.reposition(); self.panel.makeKey() }
+            if open { self.reposition(open: true); self.panel.makeKey() }
             else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if !self.state.clipOpen { self.reposition() } } }
         }.store(in: &cancellables)
         Publishers.Merge(state.$shown.map { _ in () }, state.$active.map { _ in () }).sink { [weak self] _ in
@@ -219,9 +219,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
     }
 
-    func reposition() {
+    func reposition(open forced: Bool? = nil) {
         let s = screen(); measureNotch(s)
-        let open = state.clipOpen
+        let open = forced ?? state.clipOpen
         Geo.clipW = Geo.clipWidth(notch, state.iconCount, stats: state.statsCount)
         let w = open ? Geo.clipW + 40 : notch.width + 240
         let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 160
