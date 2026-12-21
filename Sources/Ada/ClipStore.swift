@@ -17,8 +17,12 @@ struct ClipItem: Identifiable, Equatable {
     var source: String = ""
     var date = Date()
     var hash: Int = 0
+    var name: String = ""       // kullanıcı verdiği ad (boşsa otomatik başlık)
+    var groupID: Int64 = 0      // 0 = grupsuz
     var persistent: Bool { dbID != nil }
 }
+
+struct ClipGroup: Identifiable, Equatable { var id: Int64; var name: String }
 
 struct Template: Identifiable, Equatable {
     var id: Int64
@@ -114,6 +118,9 @@ final class ClipStore: ObservableObject {
     @Published var session: [ClipItem] = []
     @Published var persistent: [ClipItem] = []
     @Published var templates: [Template] = []
+    @Published var groups: [ClipGroup] = []
+    /// Kalıcı sekmesindeki seçili grup (nil = Tümü).
+    @Published var selectedGroup: Int64? { didSet { if selectedGroup != oldValue { reloadPersistent() } } }
     @Published var query = "" { didSet { if query != oldValue { reloadPersistent() } } }
     @Published var flash: String?
     var onNew: (() -> Void)?
@@ -136,9 +143,13 @@ final class ClipStore: ObservableObject {
         try? fm.createDirectory(atPath: sessionDir, withIntermediateDirectories: true)
         db = DB(path: support + "/ada.sqlite")
         db?.run("CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, kind TEXT, text TEXT, image TEXT, ocr TEXT, source TEXT, created REAL)")
+        db?.run("ALTER TABLE items ADD COLUMN name TEXT")   // var olan veritabanında hata verir, yok sayılır
+        db?.run("ALTER TABLE items ADD COLUMN grp INTEGER DEFAULT 0")
+        db?.run("CREATE TABLE IF NOT EXISTS groups(id INTEGER PRIMARY KEY, name TEXT)")
         db?.run("CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY, title TEXT, body TEXT, cat TEXT)")
         seedTemplates()
         reloadTemplates()
+        reloadGroups()
         reloadPersistent()
     }
 
@@ -345,19 +356,59 @@ final class ClipStore: ObservableObject {
     func reloadPersistent() {
         guard let db else { return }
         let q = query.trimmingCharacters(in: .whitespaces)
-        let sql = "SELECT id,kind,text,image,ocr,source,created FROM items "
-            + (q.isEmpty ? "" : "WHERE text LIKE ?1 ESCAPE '\\' OR ocr LIKE ?1 ESCAPE '\\' ")
+        var conds: [String] = [], binds: [Any?] = []
+        if !q.isEmpty {
+            conds.append("(text LIKE ?1 ESCAPE '\\' OR ocr LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\')")
+            binds.append("%" + q.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
+                .replacingOccurrences(of: "_", with: "\\_") + "%")
+        }
+        if let g = selectedGroup { conds.append("grp = \(g)") }
+        let sql = "SELECT id,kind,text,image,ocr,source,created,name,grp FROM items "
+            + (conds.isEmpty ? "" : "WHERE " + conds.joined(separator: " AND ") + " ")
             + "ORDER BY created DESC LIMIT 300"
-        let like = "%" + q.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_") + "%"
-        persistent = db.rows(sql, q.isEmpty ? [] : [like]) { s in
+        persistent = db.rows(sql, binds) { s in
             var it = ClipItem(kind: ClipKind(rawValue: col(s, 1)) ?? .text, text: col(s, 2))
             it.dbID = sqlite3_column_int64(s, 0)
             let img = col(s, 3); it.imagePath = img.isEmpty ? nil : img
             it.ocr = col(s, 4); it.source = col(s, 5)
             it.date = Date(timeIntervalSince1970: sqlite3_column_double(s, 6))
+            it.name = col(s, 7); it.groupID = sqlite3_column_int64(s, 8)
             return it
         }
+    }
+
+    // MARK: Ad ve gruplar (Kalıcı sekmesi)
+
+    func rename(_ it: ClipItem, to name: String) {
+        guard let d = it.dbID else { return }
+        db?.run("UPDATE items SET name=? WHERE id=?", [name.trimmingCharacters(in: .whitespacesAndNewlines), d])
+        reloadPersistent()
+    }
+    func move(dbID: Int64, toGroup g: Int64) {
+        db?.run("UPDATE items SET grp=? WHERE id=?", [g, dbID])
+        reloadPersistent()
+        toast(g == 0 ? "Gruptan çıkarıldı" : "Gruba taşındı: " + (groups.first { $0.id == g }?.name ?? ""))
+    }
+    func reloadGroups() {
+        groups = db?.rows("SELECT id,name FROM groups ORDER BY id") { ClipGroup(id: sqlite3_column_int64($0, 0), name: col($0, 1)) } ?? []
+    }
+    func addGroup(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        if groups.contains(where: { $0.name.caseInsensitiveCompare(n) == .orderedSame }) { toast("\(n) zaten var"); return }
+        db?.run("INSERT INTO groups(name) VALUES(?)", [n]); reloadGroups()
+    }
+    func renameGroup(_ g: ClipGroup, to name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        db?.run("UPDATE groups SET name=? WHERE id=?", [n, g.id]); reloadGroups()
+    }
+    /// Grup silinir; içindeki öğeler silinmez, grupsuz kalır.
+    func removeGroup(_ g: ClipGroup) {
+        db?.run("UPDATE items SET grp=0 WHERE grp=?", [g.id])
+        db?.run("DELETE FROM groups WHERE id=?", [g.id])
+        if selectedGroup == g.id { selectedGroup = nil }
+        reloadGroups(); reloadPersistent()
     }
 
     /// Oturum listesi için bellek içi arama (metin + görsel içi yazı).

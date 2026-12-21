@@ -60,7 +60,11 @@ struct ClipView: View {
     @ViewBuilder var content: some View {
         switch tab {
         case .session: itemList(store.filteredSession(), persistentTab: false)
-        case .persistent: itemList(store.persistent, persistentTab: true)
+        case .persistent:
+            VStack(spacing: 6) {
+                GroupBar(store: store)
+                itemList(store.persistent, persistentTab: true)
+            }
         case .templates: TemplatesView(store: store, adding: $adding)
         }
     }
@@ -68,7 +72,7 @@ struct ClipView: View {
     func itemList(_ items: [ClipItem], persistentTab: Bool) -> some View {
         Group {
             if items.isEmpty {
-                Text(persistentTab ? "Kalıcı hafızada öğe yok.\nBu oturum sekmesinde 📌 ile ekle." : "Henüz kopyalanan bir şey yok.")
+                Text(persistentTab ? (store.selectedGroup != nil || !store.query.isEmpty) ? "Burada öğe yok." : "Kalıcı hafızada öğe yok.\nBu oturum sekmesinde 📌 ile ekle." : "Henüz kopyalanan bir şey yok.")
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -91,12 +95,22 @@ struct ClipRow: View {
     let store: ClipStore
     let persistentTab: Bool
     @State private var hover = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @FocusState private var nameFocus: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             leading
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                if renaming {
+                    TextField("Ad (boş = otomatik)", text: $newName).textFieldStyle(.roundedBorder).font(.system(size: 12))
+                        .focused($nameFocus)
+                        .onSubmit { store.rename(item, to: newName); renaming = false }
+                        .onExitCommand { renaming = false }
+                } else {
+                    Text(title).font(.system(size: 12, weight: item.name.isEmpty ? .regular : .medium)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Text(meta).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
             }
             if hover || (item.persistent && !persistentTab) {
@@ -110,6 +124,10 @@ struct ClipRow: View {
                         Button { store.persist(item) } label: {
                             Image(systemName: item.persistent ? "pin.fill" : "pin")
                         }.help(item.persistent ? "Kalıcıda" : "Kalıcı hafızaya al").disabled(item.persistent)
+                    }
+                    if hover && persistentTab {
+                        Button { newName = item.name; renaming = true; nameFocus = true } label: { Image(systemName: "pencil") }
+                            .help("Yeniden adlandır")
                     }
                     if hover {
                         Button { persistentTab ? store.removePersistent(item) : store.removeSession(item) } label: {
@@ -127,6 +145,17 @@ struct ClipRow: View {
         .onDisappear { PreviewHub.shared.hover(item, on: false) }
         .onTapGesture { PreviewHub.shared.hover(item, on: false); store.copy(item) }
         .onDrag { provider }
+        .contextMenu {
+            if persistentTab, let d = item.dbID {
+                Button("Yeniden adlandır") { newName = item.name; renaming = true; DispatchQueue.main.async { nameFocus = true } }
+                Menu("Gruba taşı") {
+                    ForEach(store.groups) { g in Button(g.name) { store.move(dbID: d, toGroup: g.id) }.disabled(item.groupID == g.id) }
+                    if item.groupID != 0 { Divider(); Button("Gruptan çıkar") { store.move(dbID: d, toGroup: 0) } }
+                }.disabled(store.groups.isEmpty)
+                Divider()
+                Button("Sil") { store.removePersistent(item) }
+            }
+        }
     }
 
     @ViewBuilder var leading: some View {
@@ -142,9 +171,10 @@ struct ClipRow: View {
     }
 
     var title: String {
+        if !item.name.isEmpty { return item.name }
         switch item.kind {
-        case .image: imageTitle
-        default: item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .image: return imageTitle
+        default: return item.text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
 
@@ -173,13 +203,21 @@ struct ClipRow: View {
     var provider: NSItemProvider {
         switch item.kind {
         case .image:
-            if let p = item.imagePath, let pr = NSItemProvider(contentsOf: URL(fileURLWithPath: p)) { return pr }
+            if let p = item.imagePath, let pr = NSItemProvider(contentsOf: URL(fileURLWithPath: p)) { return tagged(pr) }
             return NSItemProvider()
         case .link:
-            if let u = URL(string: item.text) { return NSItemProvider(object: u as NSURL) }
-            return NSItemProvider(object: item.text as NSString)
-        case .text: return NSItemProvider(object: item.text as NSString)
+            if let u = URL(string: item.text) { return tagged(NSItemProvider(object: u as NSURL)) }
+            return tagged(NSItemProvider(object: item.text as NSString))
+        case .text: return tagged(NSItemProvider(object: item.text as NSString))
         }
+    }
+
+    /// Kalıcı sekmesinde satır, grup çipine bırakılabilsin diye kimliğini de taşır.
+    func tagged(_ p: NSItemProvider) -> NSItemProvider {
+        if persistentTab, let d = item.dbID {
+            p.registerDataRepresentation(forTypeIdentifier: "com.ada.clipid", visibility: .ownProcess) { c in c(Data("\(d)".utf8), nil); return nil }
+        }
+        return p
     }
 }
 
@@ -313,5 +351,67 @@ final class PreviewHub {
         p.contentView = host
         p.orderFrontRegardless()
         panel = p
+    }
+}
+
+
+// MARK: - Kalıcı sekmesi grup seçici
+
+struct GroupBar: View {
+    @ObservedObject var store: ClipStore
+    @State private var adding = false
+    @State private var text = ""
+    @State private var editing: Int64?
+    @FocusState private var focus: Bool
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 5) {
+                chip("Tümü", selected: store.selectedGroup == nil) { store.selectedGroup = nil }
+                    .onDrop(of: ["com.ada.clipid"], isTargeted: nil) { drop($0, 0) }   // Tümü'ne bırak = gruptan çıkar
+                ForEach(store.groups) { g in
+                    if editing == g.id {
+                        field { store.renameGroup(g, to: text); editing = nil }
+                    } else {
+                        chip(g.name, selected: store.selectedGroup == g.id) { store.selectedGroup = g.id }
+                            .onDrop(of: ["com.ada.clipid"], isTargeted: nil) { drop($0, g.id) }
+                            .contextMenu {
+                                Button("Yeniden adlandır") { text = g.name; editing = g.id; DispatchQueue.main.async { focus = true } }
+                                Button("Grubu sil (öğeler kalır)") { store.removeGroup(g) }
+                            }
+                    }
+                }
+                if adding { field { store.addGroup(text); adding = false; text = "" } }
+                else {
+                    Button { text = ""; adding = true; DispatchQueue.main.async { focus = true } } label: {
+                        Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(.white.opacity(0.08), in: Capsule())
+                    }.buttonStyle(.plain).help("Yeni grup")
+                }
+            }
+        }.scrollIndicators(.never).frame(height: 24)
+    }
+
+    func chip(_ t: String, selected: Bool, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Text(t).font(.system(size: 11, weight: selected ? .semibold : .regular)).lineLimit(1)
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(.white.opacity(selected ? 0.24 : 0.08), in: Capsule())
+        }.buttonStyle(.plain)
+    }
+
+    func field(_ commit: @escaping () -> Void) -> some View {
+        TextField("Grup adı", text: $text).textFieldStyle(.roundedBorder).font(.system(size: 11)).frame(width: 100)
+            .focused($focus).onSubmit(commit)
+            .onExitCommand { adding = false; editing = nil }
+    }
+
+    func drop(_ providers: [NSItemProvider], _ g: Int64) -> Bool {
+        guard let p = providers.first(where: { $0.hasItemConformingToTypeIdentifier("com.ada.clipid") }) else { return false }
+        p.loadDataRepresentation(forTypeIdentifier: "com.ada.clipid") { d, _ in
+            guard let d, let id = Int64(String(decoding: d, as: UTF8.self)) else { return }
+            DispatchQueue.main.async { store.move(dbID: id, toGroup: g) }
+        }
+        return true
     }
 }
