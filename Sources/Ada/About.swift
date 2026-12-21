@@ -4,7 +4,7 @@ enum AdaInfo {
     static let version = "1.0"
     static let developer = "Mehmet Sinan Şenlik"
     /// GitHub deposu yayınlanınca doldurulur (boşsa bağlantı gösterilmez).
-    static let github = ""
+    static let github = "https://github.com/sinan44/ada"
 }
 
 /// Ayarlar › Hakkında
