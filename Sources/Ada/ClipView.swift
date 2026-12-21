@@ -2,12 +2,11 @@ import SwiftUI
 import ImageIO
 
 enum ClipTab: String, CaseIterable {
-    case session = "Bu oturum", persistent = "Kalıcı", templates = "Şablonlar", shortcuts = "Kısayollar"
+    case session = "Bu oturum", persistent = "Kalıcı", templates = "Şablonlar"
 }
 
 struct ClipView: View {
     @ObservedObject var store: ClipStore
-    @ObservedObject var shortcuts: ShortcutStore
     @State private var tab: ClipTab = .session
     @State private var adding = false
     @FocusState private var searchFocus: Bool
@@ -19,10 +18,6 @@ struct ClipView: View {
                     ForEach(ClipTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                if tab == .shortcuts {
-                    Button { shortcuts.pick() } label: { Image(systemName: "plus.circle.fill").font(.system(size: 18)) }
-                        .buttonStyle(.plain).help("Klasör veya dosya ekle")
-                }
                 if tab == .templates {
                     Button { adding.toggle(); if !adding { NotificationCenter.default.post(name: .adaTplReset, object: nil) } } label: {
                         Image(systemName: adding ? "minus.circle.fill" : "plus.circle.fill").font(.system(size: 18))
@@ -30,7 +25,6 @@ struct ClipView: View {
                 }
             }
 
-            if tab != .shortcuts {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 12))
                 TextField(tab == .templates ? "Şablon ara" : "Ara (görsellerdeki yazı dahil)", text: $store.query)
@@ -46,7 +40,6 @@ struct ClipView: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
-            }
 
             ZStack(alignment: .bottom) {
                 content
@@ -59,8 +52,7 @@ struct ClipView: View {
         }
         .padding(10)
         .foregroundStyle(.white)
-        .onAppear { if let t = store.requestedTab { tab = t; store.requestedTab = nil }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if tab != .shortcuts { searchFocus = true } } }
-        .onChange(of: store.requestedTab) { t in if let t { tab = t; store.requestedTab = nil } }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { searchFocus = true } }
         .onChange(of: tab) { _ in if tab == .persistent { store.reloadPersistent() } }
         .onExitCommand { NotificationCenter.default.post(name: .adaCloseClip, object: nil) }
     }
@@ -70,7 +62,6 @@ struct ClipView: View {
         case .session: itemList(store.filteredSession(), persistentTab: false)
         case .persistent: itemList(store.persistent, persistentTab: true)
         case .templates: TemplatesView(store: store, adding: $adding)
-        case .shortcuts: ShortcutsView(store: shortcuts)
         }
     }
 

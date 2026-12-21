@@ -116,8 +116,6 @@ final class ClipStore: ObservableObject {
     @Published var templates: [Template] = []
     @Published var query = "" { didSet { if query != oldValue { reloadPersistent() } } }
     @Published var flash: String?
-    /// Dışarıdan (dişli menüsü) belirli sekmeyi açtırmak için.
-    @Published var requestedTab: ClipTab?
     var onNew: (() -> Void)?
     /// Ada'nın kendi aldığı görselin kaynağı (ör. "Ekran görüntüsü"); bir sonraki görsel yakalamada kullanılır.
     var nextImageSource: String?

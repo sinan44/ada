@@ -39,7 +39,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, e = CGFloat(count)
-        return max(notch.width, s * (22 * (3 + e) + 86 + 12 * (3 + e)) + 32 + (big ? 34 : 0))
+        return max(notch.width, s * (22 * (4 + e) + 86 + 12 * (4 + e)) + 32 + (big ? 34 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
@@ -72,11 +72,15 @@ struct AdaView: View {
                     aiSlot(size: ic, theme: theme)
                         .onTapGesture { Log.w("tık: Yapay zekâ"); state.openAI() }
                     modIcon(.clipboard, size: ic, theme: theme, dim: false)
-                        .onTapGesture { Log.w("tık: Pano"); state.clipOpen.toggle() }
+                        .onTapGesture { Log.w("tık: Pano"); state.togglePanel(.clip) }
                     Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Sor"); state.onAsk?() }
+                    Image(systemName: "folder.fill").font(.system(size: 14 * sc))
+                        .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
+                        .contentShape(Rectangle())
+                        .onTapGesture { Log.w("tık: Klasör"); state.togglePanel(.shortcuts) }
                     // Sadece aktifken: müzik, indirilenler
                     ForEach(state.extras, id: \.self) { modIcon($0, size: ic, theme: theme, dim: false) }
                     StatsView(stats: state.stats, sc: sc)
@@ -86,7 +90,6 @@ Menu {
                             Picker("Tema", selection: $state.theme) {
                                 ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
                             }
-                            Button("Kısayollar…") { state.clip.requestedTab = .shortcuts; state.clipOpen = true }
                             Divider()
                             Picker("Ekran görüntüsü hedefi", selection: $state.shotTarget) {
                                 ForEach(AI.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -111,7 +114,7 @@ Menu {
             }
             .frame(width: sz.width, height: sz.height, alignment: .top)
             if state.clipOpen && big {
-                ClipView(store: state.clip, shortcuts: state.shortcuts).frame(width: Geo.clipW, height: Geo.clipH)
+                panelContent.frame(width: Geo.clipW, height: Geo.clipH)
                     .transition(.opacity)
             }
             }
@@ -150,6 +153,9 @@ Menu {
 }
 
 extension AdaView {
+    @ViewBuilder var panelContent: some View {
+        if state.panelKind == .shortcuts { ShortcutsPanel(store: state.shortcuts) } else { ClipView(store: state.clip) }
+    }
     /// İlk yuva: açık olan yapay zekâ uygulamasının gerçek logosu (yoksa soluk Claude).
     @ViewBuilder
     func aiSlot(size: CGFloat, theme: Theme) -> some View {

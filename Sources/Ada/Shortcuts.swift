@@ -91,7 +91,7 @@ final class ShortcutStore: ObservableObject {
                FileManager.default.fileExists(atPath: u.path) {
                 if u.path != s.path || stale {
                     s.path = u.path; s.name = Self.displayName(u)
-                    if stale, let nb = try? u.bookmarkData(options: .withSecurityScope) { s.bookmark = nb }
+                    if stale, let nb = try? u.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]) { s.bookmark = nb }
                     items[i] = s; save()
                 }
                 return u
@@ -108,7 +108,7 @@ final class ShortcutStore: ObservableObject {
         for u in urls where u.isFileURL {
             let p = u.standardizedFileURL.path
             if items.contains(where: { $0.path == p }) { dup += 1; continue }
-            let b = try? u.bookmarkData(options: .withSecurityScope)
+            let b = try? u.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
             if b == nil { Log.w("yer imi oluşmadı: \(p)") }
             items.append(Shortcut(name: Self.displayName(u), path: p, bookmark: b)); added += 1
             Log.w("kısayol eklendi: \(p) → \(ShortcutSource.detect(p).title)")
@@ -264,5 +264,23 @@ struct ShortcutRow: View {
     static func short(_ p: String) -> String { p.hasPrefix(NSHomeDirectory()) ? "~" + p.dropFirst(NSHomeDirectory().count) : p }
     static func icon(_ p: String, _ exists: Bool) -> NSImage {
         exists ? NSWorkspace.shared.icon(forFile: p) : (NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil) ?? NSImage())
+    }
+}
+
+/// Bağımsız kısayol paneli: başlık + ekle düğmesi + liste.
+struct ShortcutsPanel: View {
+    @ObservedObject var store: ShortcutStore
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Kısayollar").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button { store.pick() } label: { Image(systemName: "plus.circle.fill").font(.system(size: 18)) }
+                    .buttonStyle(.plain).help("Klasör veya dosya ekle (Ada yalnızca okur, değiştirmez)")
+            }
+            ShortcutsView(store: store)
+        }
+        .padding(10).foregroundStyle(.white)
+        .onExitCommand { NotificationCenter.default.post(name: .adaCloseClip, object: nil) }
     }
 }

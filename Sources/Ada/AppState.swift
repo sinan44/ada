@@ -69,6 +69,12 @@ final class AppState: ObservableObject {
     var onAsk: (() -> Void)?
     let clip = ClipStore()
     let shortcuts = ShortcutStore()
+    enum PanelKind { case clip, shortcuts }
+    @Published var panelKind: PanelKind = .clip
+    /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
+    func togglePanel(_ k: PanelKind) {
+        if clipOpen && panelKind == k { clipOpen = false } else { panelKind = k; clipOpen = true }
+    }
     /// Aktif modüller (sonraki görevler bunu besler).
     @Published var active: Set<Module> = []
     @Published var pinned = (UserDefaults.standard.object(forKey: "pinned") as? Bool) ?? false {

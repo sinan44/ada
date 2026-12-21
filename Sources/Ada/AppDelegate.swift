@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let s = self else { return }
                 if let p = n.object as? String, !p.isEmpty { s.state.shortcuts.add([URL(fileURLWithPath: p)]) }
-                s.state.clip.requestedTab = .shortcuts; s.state.clipOpen = true
+                s.state.panelKind = .shortcuts; s.state.clipOpen = true
                 for (g, l) in s.state.shortcuts.groups() { Log.w("grup \(g.title) logo=\(g.logo != nil): \(l.map { $0.name })") }
             }
         }
