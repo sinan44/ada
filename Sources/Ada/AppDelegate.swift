@@ -61,6 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if open { self.reposition(); self.panel.makeKey() }
             else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if !self.state.clipOpen { self.reposition() } } }
         }.store(in: &cancellables)
+        Publishers.Merge(state.$shown.map { _ in () }, state.$active.map { _ in () }).sink { [weak self] _ in
+            DispatchQueue.main.async { if self?.state.clipOpen == true { self?.reposition() } }
+        }.store(in: &cancellables)
         NotificationCenter.default.addObserver(forName: .adaCloseClip, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.state.clipOpen = false }
         }
@@ -111,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
-                Log.w("frames mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
+                Log.w("frames iconsW=\(Geo.iconsW(s.notch, s.state.iconCount, stats: s.state.statsCount, big: true)) clipW=\(Geo.clipW) icons=\(s.state.iconCount) stats=\(s.state.statsCount) padL=padR=16 mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
             }
         }
         dn.addObserver(forName: .init("ada.debug.ask"), object: nil, queue: .main) { [weak self] _ in
@@ -219,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func reposition() {
         let s = screen(); measureNotch(s)
         let open = state.clipOpen
+        Geo.clipW = Geo.clipWidth(notch, state.iconCount, stats: state.statsCount)
         let w = open ? Geo.clipW + 40 : notch.width + 240
         let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 160
         panel.setFrame(NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - h, width: w, height: h), display: true)

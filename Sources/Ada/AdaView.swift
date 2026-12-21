@@ -38,14 +38,17 @@ extension Module {
 }
 
 enum Geo {
-    static let clipW: CGFloat = 420, clipH: CGFloat = 340
+    static var clipW: CGFloat = 420
+    static let clipH: CGFloat = 340, clipMin: CGFloat = 420
+    /// Panel açıkken ada genişliği: tüm ikonlar + dişli + eşit boşluk sığacak kadar (en az clipMin).
+    static func clipWidth(_ notch: CGSize, _ count: Int, stats: Int) -> CGFloat { max(clipMin, iconsW(notch, count, stats: stats, big: true)) }
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, stats: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, n = CGFloat(count)
         return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 34 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, stats: Int, clip: Bool = false) -> CGSize {
-        if clip && m == .expanded { return CGSize(width: clipW, height: 46) }
+        if clip && m == .expanded { return CGSize(width: clipWidth(notch, count, stats: stats), height: 46) }
         switch m {
         case .line: return CGSize(width: notch.width, height: 8)
         case .icons: return CGSize(width: iconsW(notch, count, stats: stats), height: 34)
@@ -149,9 +152,9 @@ Menu {
                 }
                 .frame(height: 34)
             }
-            .frame(width: sz.width, height: sz.height, alignment: .top)
+            .frame(width: sz.width, height: sz.height, alignment: .center)
             if state.clipOpen && big {
-                panelContent.frame(width: Geo.clipW, height: Geo.clipH)
+                panelContent.frame(width: Geo.clipWidth(notch, state.iconCount, stats: state.statsCount), height: Geo.clipH)
                     .transition(.opacity)
             }
             }
