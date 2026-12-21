@@ -1,9 +1,7 @@
 #!/bin/zsh
-# Kullanım: tools/make-icon.sh [kaynak.png]   (1024×1024 PNG; varsayılan assets/icon.png, yoksa assets/icon-placeholder.png)
 # Çıktı: assets/AppIcon.icns
 set -e
 cd "$(dirname "$0")/.."
-SRC="${1:-assets/icon.png}"; [ -f "$SRC" ] || SRC=assets/icon-placeholder.png
 W=$(sips -g pixelWidth "$SRC" | awk '/pixelWidth/{print $2}'); H=$(sips -g pixelHeight "$SRC" | awk '/pixelHeight/{print $2}')
 [ "$W" -ge 1024 ] && [ "$W" = "$H" ] || { echo "Hata: $SRC en az 1024×1024 ve kare olmalı ($W×$H)"; exit 1; }
 SET=$(mktemp -d)/AppIcon.iconset; mkdir -p "$SET"
