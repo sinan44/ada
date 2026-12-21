@@ -200,6 +200,7 @@ final class AppState: ObservableObject {
     }
 
     @Published var infoHover = false
+    var stripFrame: CGRect = .zero, gearFrame: CGRect = .zero
     var infoFrame: CGRect = .zero   // bilgi ikonunun pencere içi gerçek çerçevesi (AdaView ölçer)
     var animType: String { UserDefaults.standard.string(forKey: "notify.animType") ?? "grow" }
     func notify(force: Bool = false) {

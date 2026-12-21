@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
+                Log.w("strip=\(s.state.stripFrame) gear=\(s.state.gearFrame) info=\(s.state.infoFrame) panelX=\(s.panel.frame.minX)")
                 Log.w("info icon x=\(s.infoRect()?.minX ?? -1)...\(s.infoRect()?.maxX ?? -1) hotkeys shot=\(s.hotkey.key) sel=\(s.selHotkey.key) clipRunning=\(s.state.clip.running) bridge=\(s.bridge.running) lang=\(Lang.isTR ? "tr" : "en")")
                 Log.w("frames iconsW=\(Geo.iconsW(s.notch, s.state.iconCount, stats: s.state.statsCount, big: true)) clipW=\(Geo.clipW) icons=\(s.state.iconCount) stats=\(s.state.statsCount) padL=padR=16 mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
             }

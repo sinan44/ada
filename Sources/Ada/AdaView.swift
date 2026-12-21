@@ -120,7 +120,9 @@ struct AdaView: View {
                         .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
                 }
                 .frame(height: 34)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.stripFrame = $0 }
             }
+            .frame(width: sz.width, height: sz.height, alignment: .center)
             // Dişli + bilgi: ikon şeridinin dışında, sağ kenarda; şerit iki yana eşit boşlukla ortalı kalır → hover'da ikonlar yana kaymaz.
             .overlay(alignment: .trailing) {
                 if big {
@@ -128,6 +130,7 @@ struct AdaView: View {
                         Image(systemName: "gearshape.fill").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.gearFrame = $0 }
                             .onTapGesture { Log.w("tık: Ayarlar"); NotificationCenter.default.post(name: .adaOpenSettings, object: nil) }
                         Image(systemName: "info.circle").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(state.infoHover ? 1 : 0.75)).frame(width: 22, height: 22)
@@ -137,7 +140,6 @@ struct AdaView: View {
                     }.padding(.trailing, 14).frame(height: 34)
                 }
             }
-            .frame(width: sz.width, height: sz.height, alignment: .center)
             if state.clipOpen && big {
                 panelContent.frame(width: Geo.clipWidth(notch, state.iconCount, stats: state.statsCount), height: Geo.clipH)
                     .transition(.opacity)
