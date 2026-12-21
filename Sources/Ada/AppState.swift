@@ -114,8 +114,8 @@ final class AppState: ObservableObject {
         let key = m.tool + m.session
         switch m.event {
         case "start": starts[key] = Date()
-        case "done":
-            let long = starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false
+        case "done", "done-long":   // done-long: deneme (animasyon + ses)
+            let long = m.event == "done-long" || (starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false)
             starts[key] = nil
             toast("\(m.tool): iş bitti")
             if long { notify(); NSSound(named: "Glass")?.play() }
