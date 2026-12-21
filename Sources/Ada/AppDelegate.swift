@@ -89,7 +89,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.state.clipOpen = false }
         }
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { if self?.state.clipOpen == true, self?.mouseInside() == false { self?.state.clipOpen = false } }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Global izleyiciye gelen tıklama Ada'ya ulaşmamıştır: adanın üstündeyse bu bir kaçak tıklamadır, kanıt için log'la.
+                let sc = self.screen(), m = NSEvent.mouseLocation, dx = abs(m.x - sc.frame.midX), dy = sc.frame.maxY - m.y
+                if dy <= self.notch.height + 46, dx <= Geo.size(.expanded, notch: self.notch, count: self.state.iconCount, stats: self.state.statsCount).width / 2 {
+                    Log.w("KAÇAK tıklama (Ada'ya ulaşmadı) dx=\(Int(dx)) dy=\(Int(dy)) mode=\(self.state.mode) hov=\(self.state.hovering) ign=\(self.panel.ignoresMouseEvents) inside=\(self.mouseInside())")
+                }
+                if self.state.clipOpen, !self.mouseInside() { self.state.clipOpen = false }
+            }
         }
         state.$requests.sink { [weak self] _ in DispatchQueue.main.async { self?.panel.ignoresMouseEvents = !(self?.mouseInside() ?? false) } }.store(in: &cancellables)
         state.$hogAlert.sink { [weak self] _ in DispatchQueue.main.async { self?.panel.ignoresMouseEvents = !(self?.mouseInside() ?? false) } }.store(in: &cancellables)
