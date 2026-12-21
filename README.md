@@ -31,6 +31,8 @@ Bildirimler yerel bir Unix soketinden gelir (`~/Library/Application Support/Ada/
 
 Geliştiren: Mehmet Sinan Şenlik · Lisans: MIT
 
+Claude Code yardımıyla geliştirildi.
+
 ---
 
 ## English
@@ -51,3 +53,5 @@ No Xcode needed, Command Line Tools are enough: `./build.sh` (Ada.app), `./relea
 Data stays local; OCR and dictation run on-device. Data goes to the internet only to the AI you pick, and only when you click. Items flagged by password managers are never stored. No auto-update.
 
 Developed by Mehmet Sinan Şenlik · License: MIT
+
+Built with the help of Claude Code.
