@@ -45,7 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ask.onDone = { [weak self] in self?.state.toast($0) }
         state.clip.onToast = { [weak self] in self?.state.toast($0) }
         state.shortcuts.onToast = { [weak self] in self?.state.toast($0) }
-        state.onAsk = { [weak self] in self?.ask.toggle() }
+        state.onAsk = { [weak self] in self?.ask.showOrFocus() }   // tekrar basınca kapanmaz
+        NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in
+            MainActor.assumeIsolated {
+                if e.keyCode == 53, self?.state.clipOpen == true, e.window === self?.panel { self?.state.clipOpen = false; return nil }
+                return e
+            }
+        }
         hotkey.onTrigger = { [weak self] in self?.shot.begin() }
         sel.onDone = { [weak self] in self?.state.toast($0) }
         selHotkey.onTrigger = { [weak self] in self?.sel.begin() }

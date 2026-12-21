@@ -96,6 +96,8 @@ final class AskController {
     }
 
     func toggle() { panel == nil ? show() : close() }
+    /// Açıksa öne getirir (yazılanı kaybetmez), değilse açar.
+    func showOrFocus() { if let p = panel { p.makeKeyAndOrderFront(nil) } else { show() } }
 
     func show(item: ClipItem? = nil) {
         close()

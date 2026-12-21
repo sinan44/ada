@@ -115,7 +115,8 @@ final class AppState: ObservableObject {
     @Published var panelKind: PanelKind = .clip
     /// Pano / kısayol paneli aynı yerde açılır; aynı ikona tekrar basılırsa kapanır.
     func togglePanel(_ k: PanelKind) {
-        if clipOpen && panelKind == k { clipOpen = false } else { panelKind = k; clipOpen = true }
+        // Aynı ikona tekrar basmak paneli kapatmaz (kullanıcı "çalışmadı" sanıyordu); kapatma: dışarı tıkla ya da Esc.
+        panelKind = k; clipOpen = true
     }
     /// Aktif modüller (sonraki görevler bunu besler).
     @Published var active: Set<Module> = []
