@@ -118,15 +118,15 @@ final class AppState: ObservableObject {
             let long = m.event == "done-long" || (starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false)
             starts[key] = nil
             toast("\(m.tool): iş bitti")
-            if long { notify(); NSSound(named: "Glass")?.play() }
-        case "waiting": toast("\(m.tool) seni bekliyor"); notify(); NSSound(named: "Tink")?.play()
+            if long { notify(); playSound("Glass") }
+        case "waiting": toast("\(m.tool) seni bekliyor"); notify(); playSound("Tink")
         default: toast(m.message.isEmpty ? m.tool : "\(m.tool): \(m.message)")
         }
     }
     func addRequest(_ m: BridgeMsg, _ box: DecisionBox) {
         clipOpen = false
         Log.w("izin isteği: \(m.tool) \(m.title) \(m.message)"); requests.append(AIRequest(tool: m.tool, title: m.title, detail: m.message, box: box))
-        notify(); NSSound(named: "Tink")?.play()
+        notify(); playSound("Tink")
     }
     func answer(_ r: AIRequest, allow: Bool) {   // yalnızca kullanıcı tıklamasıyla
         r.box.set(allow ? "allow" : "deny")
@@ -144,7 +144,14 @@ final class AppState: ObservableObject {
         toastTask = Task { try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { self.toastText = nil } }
     }
 
+    func playSound(_ fallback: String) {
+        let d = UserDefaults.standard
+        guard (d.object(forKey: "notify.sound") as? Bool) ?? true else { return }
+        NSSound(named: d.string(forKey: "notify.soundName") ?? fallback)?.play()
+    }
+
     func notify() {
+        guard (UserDefaults.standard.object(forKey: "notify.anim") as? Bool) ?? true else { return }
         notifying = true
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
