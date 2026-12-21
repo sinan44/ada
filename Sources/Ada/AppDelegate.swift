@@ -259,9 +259,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = screen(); measureNotch(s)
         let open = forced ?? state.clipOpen
         Geo.clipW = Geo.clipWidth(notch, state.iconCount, stats: state.statsCount)
-        let w = open ? Geo.clipW + 40 : notch.width + 240
+        // Kapalı panel de genişlemiş adayı (dişli + bilgi dahil) sığdıracak genişlikte: aksi halde sağ uçtaki ikonlar pencere dışında kalır
+        // ve panel açılırken pencere genişliği değişip ada yana kayar. Açık/kapalı genişlik aynı → merkez sabit.
+        let w = max(Geo.clipW + 40, notch.width + 240)
         let h = open ? notch.height + 46 + Geo.clipH + 20 : notch.height + 160
         panel.setFrame(NSRect(x: s.frame.midX - w / 2, y: s.frame.maxY - h, width: w, height: h), display: true)
+        Log.w("reposition open=\(open) panel.midX=\(panel.frame.midX) screen.midX=\(s.frame.midX) w=\(w) info=\(infoRect().map { "\($0.minX)..\($0.maxX)" } ?? "-")")
         (panel.contentView as? NSHostingView<AdaView>)?.rootView = AdaView(state: state, notch: notch)
     }
 
