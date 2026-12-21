@@ -142,7 +142,7 @@ enum MagicEngine {
         let d = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(d, type.identifier as CFString, 1, nil) else { return nil }
         var opts: [CFString: Any] = [:]
-        if type == .jpeg { opts[kCGImageDestinationLossyCompressionQuality] = quality }
+        if MagicFormat.lossy.contains(type.identifier) { opts[kCGImageDestinationLossyCompressionQuality] = quality }
         CGImageDestinationAddImage(dest, img, opts as CFDictionary)
         return CGImageDestinationFinalize(dest) ? d as Data : nil
     }
@@ -337,6 +337,24 @@ enum MagicEngine {
     }
 }
 
+/// Dönüştürme biçimleri (ImageIO'nun yazabildikleri). WebP: macOS yazamaz.
+struct MagicFormat: Identifiable, Hashable {
+    let id: String, name: String, ext: String, lossy: Bool, note: String
+    static let lossy: Set<String> = ["public.jpeg", "public.heic", "public.avif", "public.jpeg-2000"]
+    static let all: [MagicFormat] = [
+        .init(id: "public.png", name: "PNG", ext: "png", lossy: false, note: "Kayıpsız, şeffaflığı korur"),
+        .init(id: "public.jpeg", name: "JPEG", ext: "jpg", lossy: true, note: "Her yerde açılır; şeffaflık beyaz olur"),
+        .init(id: "public.heic", name: "HEIC", ext: "heic", lossy: true, note: "JPEG'den ~%40 küçük; Apple cihazlarda açılır"),
+        .init(id: "public.avif", name: "AVIF", ext: "avif", lossy: true, note: "Çok küçük dosya; yeni tarayıcılarda açılır"),
+        .init(id: "public.tiff", name: "TIFF", ext: "tiff", lossy: false, note: "Kayıpsız, büyük; baskı/arşiv için"),
+        .init(id: "com.compuserve.gif", name: "GIF", ext: "gif", lossy: false, note: "256 renk; basit grafikler için"),
+        .init(id: "com.microsoft.bmp", name: "BMP", ext: "bmp", lossy: false, note: "Sıkıştırmasız, çok büyük"),
+    ]
+    static func writable(_ id: String) -> Bool {
+        (CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []).contains(id)
+    }
+}
+
 // MARK: - Yardımcı işlem (ağır işler ayrı işlemde; PDFKit/ImageIO belleği iş bitince tamamen geri döner)
 
 /// `Ada --magic <işlem> …`: ana uygulama yerine çalışan, işi yapıp çıkan işlem.
@@ -359,6 +377,12 @@ enum MagicWorker {
                 if doc.isLocked { throw MagicError("PDF şifreli; Ada şifreli dosyaları işlemez.") }
                 if a[0] == "pdfl" { try MagicEngine.pdfLight(doc, out: u(2)) }
                 else { try MagicEngine.pdfStrong(doc, out: u(2)) { i, n in print("P Sayfa \(i)/\(n)") } }
+            case "imgf":    // in out uti quality
+                guard let t = UTType(a[3]), MagicFormat.writable(a[3]) else { throw MagicError("Bu biçim bu macOS'ta yazılamıyor.") }
+                let (pw, ph) = MagicEngine.pixelSize(u(1)) ?? (0, 0)
+                let cg = try MagicEngine.loadImage(u(1), maxPixel: max(pw, ph))
+                guard let d = MagicEngine.encode(cg, type: t, quality: Double(a[4]) ?? 0.85) else { throw MagicError("Görsel bu biçimde yazılamadı.") }
+                try d.write(to: u(2))
             case "ooxml": try MagicEngine.compressOOXML(u(1), out: u(2))
             case "thumbs":  // in outDir
                 guard let doc = PDFDocument(url: u(1)) else { throw MagicError("PDF açılamadı (bozuk olabilir).") }
@@ -439,7 +463,7 @@ final class LineBox: @unchecked Sendable {
 
 @MainActor
 final class MagicStore: ObservableObject {
-    enum Page { case pick, fromClip, fromShelf, options, imgCompress, imgResize, docCompress, docSelect, working, result }
+    enum Page { case pick, library, imgConvert, fromClip, fromShelf, options, imgCompress, imgResize, docCompress, docSelect, working, result }
 
     @Published var page: Page = .pick
     @Published var file: URL?
@@ -448,7 +472,11 @@ final class MagicStore: ObservableObject {
     @Published var resultOK = true
     @Published var resultText = ""
     @Published var resultURL: URL?
-    @Published var outDir: URL?                 // nil → İndirilenler
+    @Published var outDir: URL?                 // yalnız test için geçersiz kılma
+    @Published var libraryDir: URL? = MagicStore.loadLibrary()
+    @Published var fmtID = "public.png"
+    @Published var fmtQuality = 0.85
+    private var pendingAfterPick: (() -> Void)?
 
     // Görsel ayarları
     @Published var imgMode = 0                  // 0 kalite, 1 hedef boyut
@@ -473,8 +501,55 @@ final class MagicStore: ObservableObject {
     var onNotify: (() -> Void)?
     private var task: Task<Void, Never>?
 
-    var saveDirName: String { outDir?.lastPathComponent ?? "İndirilenler" }
-    private var saveDir: URL { outDir ?? URL(fileURLWithPath: NSHomeDirectory() + "/Downloads") }
+    var saveDirName: String { (outDir ?? libraryDir)?.lastPathComponent ?? "seçilmedi" }
+    private var saveDir: URL { outDir ?? libraryDir ?? URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/Ada") }
+
+    // MARK: Kütüphane klasörü (tek çıktı klasörü; kalıcı yer imi)
+    static func loadLibrary() -> URL? {
+        guard let d = UserDefaults.standard.data(forKey: "magic.library") else { return nil }
+        var stale = false
+        guard let u = try? URL(resolvingBookmarkData: d, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+        _ = u.startAccessingSecurityScopedResource()
+        return u
+    }
+    /// İlk çıktıda (ya da Değiştir'de) klasör seçtirir; seçim kalıcıdır. Ada yalnız buraya yazar.
+    func pickLibrary(then: (() -> Void)? = nil) {
+        let p = NSOpenPanel()
+        p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.allowsMultipleSelection = false
+        let def = URL(fileURLWithPath: NSHomeDirectory() + "/Downloads/Ada")
+        try? FileManager.default.createDirectory(at: def, withIntermediateDirectories: true)
+        p.directoryURL = libraryDir ?? def
+        p.prompt = "Bu klasörü kullan"; p.message = "Sihirli araç sonuçları hep bu klasöre yazılır (Kütüphane). Önerilen: İndirilenler/Ada"
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        NSApp.activate(ignoringOtherApps: true)
+        p.begin { [weak self] r in
+            guard r == .OK, let u = p.url else { return }
+            MainActor.assumeIsolated {
+                guard let s = self else { return }
+                if let b = try? u.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) {
+                    UserDefaults.standard.set(b, forKey: "magic.library")
+                }
+                _ = u.startAccessingSecurityScopedResource()
+                s.libraryDir = u; s.onToast?("Kütüphane: \(u.lastPathComponent)")
+                then?()
+            }
+        }
+    }
+    /// Klasör yoksa önce seçtirir, sonra işi başlatır.
+    private func needLibrary(_ go: @escaping () -> Void) -> Bool {
+        if outDir != nil || libraryDir != nil { return true }
+        pickLibrary(then: go); return false
+    }
+
+    struct LibItem: Identifiable { let id: URL; let size: Int; let date: Date }
+    func libraryItems() -> [LibItem] {
+        guard let d = libraryDir,
+              let fs = try? FileManager.default.contentsOfDirectory(at: d, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else { return [] }
+        return fs.compactMap { u in
+            let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey])
+            return LibItem(id: u, size: v?.fileSize ?? 0, date: v?.contentModificationDate ?? .distantPast)
+        }.sorted { $0.date > $1.date }.prefix(100).map { $0 }
+    }
 
     // MARK: Dosya seçimi
 
@@ -536,9 +611,9 @@ final class MagicStore: ObservableObject {
 
     func back() {
         switch page {
-        case .fromClip, .fromShelf: page = .pick
+        case .fromClip, .fromShelf, .library: page = .pick
         case .options: release(); file = nil; page = .pick
-        case .imgCompress, .imgResize, .docCompress: page = .options
+        case .imgCompress, .imgResize, .imgConvert, .docCompress: page = .options
         case .docSelect: closeSelection(); page = .options
         case .working: cancel()
         case .result: page = .options
@@ -617,7 +692,16 @@ final class MagicStore: ObservableObject {
 
     // MARK: Görsel
 
+    func runImageConvert() {
+        guard let f = file, let fm = MagicFormat.all.first(where: { $0.id == fmtID }) else { return }
+        guard needLibrary({ [weak self] in self?.runImageConvert() }), ensureWritable() else { return }
+        let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "", ext: fm.ext)
+        work("\(fm.name)'e dönüştürülüyor…", out: out, args: ["imgf", f.path, out.path, fm.id, String(fmtQuality)],
+             verb: "\(fm.name) oldu", old: MagicEngine.size(f), shrinks: true, mustShrink: false)
+    }
+
     func runImageCompress() {
+        guard needLibrary({ [weak self] in self?.runImageCompress() }) else { return }
         guard let f = file, ensureWritable() else { return }
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-kucuk", ext: "jpg")
         let tb = imgMode == 1 ? Int(targetMB * 1_000_000) : 0
@@ -627,7 +711,7 @@ final class MagicStore: ObservableObject {
     func runImageResize() {
         guard let f = file, let w = Int(wText), let h = Int(hText) else { onToast?("Genişlik ve yükseklik sayı olmalı"); return }
         if w == origW && h == origH { onToast?("Ölçüler zaten aynı"); return }
-        guard ensureWritable() else { return }
+        guard needLibrary({ [weak self] in self?.runImageResize() }), ensureWritable() else { return }
         let png = ["png", "tif", "tiff", "gif", "bmp"].contains(f.pathExtension.lowercased())
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-\(w)x\(h)", ext: png ? "png" : "jpg")
         work("Pikseller değiştiriliyor…", out: out, args: ["imgr", f.path, out.path, String(w), String(h)],
@@ -648,6 +732,7 @@ final class MagicStore: ObservableObject {
     // MARK: Belge sıkıştırma
 
     func runDocCompress(strong: Bool = false) {
+        guard needLibrary({ [weak self] in self?.runDocCompress(strong: strong) }) else { return }
         guard let f = file, ensureWritable() else { return }
         let ext = f.pathExtension.lowercased()
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-kucuk", ext: ext)
@@ -698,6 +783,7 @@ final class MagicStore: ObservableObject {
     }
 
     func exportSelection() {
+        guard needLibrary({ [weak self] in self?.exportSelection() }) else { return }
         guard let f = file, let src = selPDF, !picked.isEmpty, ensureWritable() else { if picked.isEmpty { onToast?("Önce sayfa seç") }; return }
         let pages = picked.sorted()
         let out = MagicEngine.uniqueURL(dir: saveDir, base: base(f), suffix: "-secim", ext: "pdf")

@@ -156,6 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard p.count > 1 else { return }
                 m.choose(URL(fileURLWithPath: p[1]))
                 switch p[0] {
+                case "conv": m.fmtID = p.count > 2 ? p[2] : "public.png"; m.fmtQuality = Double(p.count > 3 ? p[3] : "0.85") ?? 0.85; m.runImageConvert()
                 case "img": m.imgMode = 0; m.quality = Double(p.count > 2 ? p[2] : "0.6") ?? 0.6; m.runImageCompress()
                 case "imgt": m.imgMode = 1; m.targetMB = Double(p.count > 2 ? p[2] : "1") ?? 1; m.runImageCompress()
                 case "resize": m.wText = p.count > 2 ? p[2] : ""; m.hText = p.count > 3 ? p[3] : ""; m.runImageResize()
