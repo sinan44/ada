@@ -317,9 +317,10 @@ final class AccelController {
     func applyKeys() {
         GlobalKeys.unregisterAll()
         guard store.hotkeysOn else { return }
-        let ok1 = GlobalKeys.register(id: 1, code: 9, mods: UInt32(controlKey | optionKey)) { [weak self] in self?.plainPaste() }   // ⌃⌥V
-        let ok2 = GlobalKeys.register(id: 2, code: 45, mods: UInt32(controlKey | optionKey)) { [weak self] in self?.noteToggle() }   // ⌃⌥N
-        if !ok1 || !ok2 { onDone?("Kısayol tuşu başka uygulamada kullanımda (⌃⌥V / ⌃⌥N)") }
+        let k1 = AccelKey.paste, k2 = AccelKey.note   // varsayılan ⌃⌥V / ⌃⌥N; Ayarlar'dan değişir
+        let ok1 = GlobalKeys.register(id: k1.id, code: k1.code, mods: k1.mods) { [weak self] in self?.plainPaste() }
+        let ok2 = GlobalKeys.register(id: k2.id, code: k2.code, mods: k2.mods) { [weak self] in self?.noteToggle() }
+        if !ok1 || !ok2 { onDone?(L("Kısayol tuşu başka uygulamada kullanımda (\(k1.display) / \(k2.display))", "Shortcut key is used by another app (\(k1.display) / \(k2.display))")) }
     }
 
     func plainPaste() {
@@ -479,7 +480,7 @@ struct AccelView: View {
             }.buttonStyle(.plain)
             Spacer(minLength: 0)
             Toggle(isOn: $store.hotkeysOn) {
-                Text("Kısayol tuşları: ⌃⌥V düz yapıştır · ⌃⌥N not").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("\(L("Kısayol tuşları", "Shortcut keys")): \(AccelKey.paste.display) \(L("düz yapıştır", "plain paste")) · \(AccelKey.note.display) \(L("not", "note"))").font(.system(size: 10)).foregroundStyle(.secondary)
             }.toggleStyle(.switch).controlSize(.mini).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

@@ -11,8 +11,8 @@ enum AI: String, CaseIterable {
     var name: String { ["claude": "Claude", "chatgpt": "ChatGPT", "gemini": "Gemini"][rawValue]! }
     var bundle: String { ["claude": "com.anthropic.claudefordesktop", "chatgpt": "com.openai.chat", "gemini": ""][rawValue]! }
     var url: URL { URL(string: ["claude": "https://claude.ai/new", "chatgpt": "https://chatgpt.com/", "gemini": "https://gemini.google.com/app"][rawValue]!)! }
-    /// Varsayılan: Claude & ChatGPT masaüstü, Gemini tarayıcı (görev 11'de ayarlardan).
-    var defaultOpen: String { self == .gemini ? "web" : "app" }
+    /// Varsayılan: tarayıcı (sistem varsayılanı); her biri için Ayarlar'dan masaüstü uygulaması seçilebilir.
+    var defaultOpen: String { "web" }   // ilk kurulumda sistemin varsayılan tarayıcısı; Ayarlar'dan değişir
 }
 
 enum Prefs {
@@ -299,11 +299,12 @@ enum Delivery {
         }
         let ws = NSWorkspace.shared
         let useApp = Prefs.openMode(ai) == "app" && !ai.bundle.isEmpty && ws.urlForApplication(withBundleIdentifier: ai.bundle) != nil
-        let want = useApp ? ai.bundle : "com.google.Chrome"
+        let browser = Prefs.browserID
+        let want = useApp ? ai.bundle : browser
         let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
         if useApp, let u = ws.urlForApplication(withBundleIdentifier: ai.bundle) {
             _ = try? await ws.openApplication(at: u, configuration: cfg)
-        } else if let c = ws.urlForApplication(withBundleIdentifier: "com.google.Chrome") {
+        } else if let c = ws.urlForApplication(withBundleIdentifier: browser) {
             _ = try? await ws.open([ai.url], withApplicationAt: c, configuration: cfg)
         } else { ws.open(ai.url) }
         var ok = false

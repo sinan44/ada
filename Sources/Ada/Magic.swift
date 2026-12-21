@@ -512,6 +512,10 @@ final class MagicStore: ObservableObject {
         _ = u.startAccessingSecurityScopedResource()
         return u
     }
+    func resetLibrary() {
+        libraryDir?.stopAccessingSecurityScopedResource()
+        UserDefaults.standard.removeObject(forKey: "magic.library"); libraryDir = nil
+    }
     /// İlk çıktıda (ya da Değiştir'de) klasör seçtirir; seçim kalıcıdır. Ada yalnız buraya yazar.
     func pickLibrary(then: (() -> Void)? = nil) {
         let p = NSOpenPanel()

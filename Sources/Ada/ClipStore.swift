@@ -163,6 +163,9 @@ final class ClipStore: ObservableObject {
         timer = t
     }
 
+    func stop() { timer?.invalidate(); timer = nil }
+    var running: Bool { timer != nil }
+
     // MARK: Pano izleme
 
     private func poll() {
@@ -177,6 +180,7 @@ final class ClipStore: ObservableObject {
         guard let app else { return false }
         let id = app.bundleIdentifier ?? ""
         let low = (id + " " + (app.localizedName ?? "")).lowercased()
+        if (UserDefaults.standard.stringArray(forKey: "privacy.excluded") ?? []).contains(id) { return true }
         return ClipStore.excludedBundles.contains(id) || low.contains("bank") || low.contains("banka")
             || low.contains("password") || low.contains("parola") || low.contains("şifre")
     }

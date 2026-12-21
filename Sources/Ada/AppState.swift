@@ -199,13 +199,15 @@ final class AppState: ObservableObject {
         NSSound(named: d.string(forKey: "notify.soundName") ?? fallback)?.play()
     }
 
-    func notify() {
-        guard (UserDefaults.standard.object(forKey: "notify.anim") as? Bool) ?? true else { return }
+    @Published var infoHover = false
+    var animType: String { UserDefaults.standard.string(forKey: "notify.animType") ?? "grow" }
+    func notify(force: Bool = false) {
+        guard force || ((UserDefaults.standard.object(forKey: "notify.anim") as? Bool) ?? true) else { return }
         notifying = true
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : (notifying ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
+    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : ((notifying && animType == "grow") ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] {
         [.music, .calendar, .timer, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }
@@ -275,6 +277,7 @@ final class AppState: ObservableObject {
 
     func slotChanged(_ s: Slot) {
         switch s {
+        case .cpu, .ram: if statsCount > 0 { stats.sample() }
         case .calendar: if shows(.calendar) { calendar.enable(prompt: true) } else { calendar.disable() }
         case .downloads: if shows(.downloads) { downloads.start() } else { downloads.stop() }
         default: break
@@ -296,7 +299,7 @@ final class AppState: ObservableObject {
         statsTask = Task { @MainActor in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds((self.hovering || self.clipOpen) ? 2 : 5))
-                self.stats.sample()
+                if self.statsCount > 0 { self.stats.sample() }   // CPU/RAM kapalıysa ölçüm yok
             }
         }
     }

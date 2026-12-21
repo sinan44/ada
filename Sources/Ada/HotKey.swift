@@ -41,9 +41,9 @@ final class HotKeyMonitor {
     private var det = DoubleOption()
     private var monitor: Any?
     var onTrigger: (() -> Void)?
-    /// nil: yalnızca Ctrl. Değilse: yalnızca sağ Cmd (keyCode 54).
-    let rightCmd: Bool
-    init(rightCmd: Bool = false) { self.rightCmd = rightCmd }
+    /// Hangi tuşa çift basılır (Ayarlar'dan değişir).
+    var key: DKey { didSet { det.reset() } }
+    init(key: DKey) { self.key = key }
 
     func start() {
         guard monitor == nil else { return }
@@ -52,16 +52,21 @@ final class HotKeyMonitor {
         }
     }
 
+    func stop() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; det.reset() }
+
     private func handle(_ e: NSEvent) {
         let ev: DoubleOption.Ev
         switch e.type {
         case .flagsChanged:
             let m = e.modifierFlags.intersection([.command, .shift, .control, .option])
-            if rightCmd {
+            switch key {
+            case .ctrl: ev = .flags(option: m == .control, other: m.contains(.control) ? m != .control : !m.isEmpty)
+            case .ctrlL, .ctrlR:
+                let on = m == .control && e.keyCode == (key == .ctrlL ? 59 : 62)
+                ev = .flags(option: on, other: !on && !m.isEmpty)
+            case .cmdR:
                 let on = m == .command && e.keyCode == 54
                 ev = .flags(option: on, other: !on && !m.isEmpty)
-            } else {
-                ev = .flags(option: m == .control, other: m.contains(.control) ? m != .control : !m.isEmpty)
             }
             // m boş → opt=false, other=false → bırakma
         case .keyDown: ev = .key

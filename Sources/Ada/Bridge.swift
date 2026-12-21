@@ -42,7 +42,11 @@ final class BridgeServer: @unchecked Sendable {
     var onPermissionGone: ((DecisionBox) -> Void)?
     private var fd: Int32 = -1
 
+    func stop() { if fd >= 0 { shutdown(fd, SHUT_RDWR); close(fd); fd = -1; unlink(BridgePath.sock) } }
+    var running: Bool { fd >= 0 }
+
     func start() {
+        guard fd < 0 else { return }
         try? FileManager.default.createDirectory(atPath: BridgePath.dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         unlink(BridgePath.sock)
         fd = socket(AF_UNIX, SOCK_STREAM, 0)

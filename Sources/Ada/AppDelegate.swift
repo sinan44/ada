@@ -19,8 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var shot = ShotController(clip: state.clip)
     lazy var ask = AskController(clip: state.clip)
     let bridge = BridgeServer()
-    let hotkey = HotKeyMonitor()
-    let selHotkey = HotKeyMonitor(rightCmd: true)
+    let hotkey = HotKeyMonitor(key: DKey.load(DKey.shotKey, .ctrl))
+    let selHotkey = HotKeyMonitor(key: DKey.load(DKey.selKey, .cmdR))
+    let settingsHost = WindowHost(), helpHost = WindowHost()
+    var tipPanel: TipPanel?
     lazy var sel = SelectionController(clip: state.clip)
     lazy var accelCtl = AccelController(store: state.accel)
 
@@ -33,16 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.shortcuts.onToast = { [weak self] in self?.state.toast($0) }
         state.onAsk = { [weak self] in self?.ask.toggle() }
         hotkey.onTrigger = { [weak self] in self?.shot.begin() }
-        hotkey.start()
         sel.onDone = { [weak self] in self?.state.toast($0) }
         selHotkey.onTrigger = { [weak self] in self?.sel.begin() }
-        selHotkey.start()
         if !AXIsProcessTrusted() { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
         state.accel.onToast = { [weak self] in self?.state.toast($0) }
         accelCtl.onDone = { [weak self] in self?.state.toast($0) }
         accelCtl.start()
         state.clip.onNew = { [weak self] in self?.state.clipFlash() }
-        state.clip.start()
         state.startStats()
         state.startModules()
         state.refreshAI()
@@ -55,7 +54,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge.onEvent = { [weak self] in self?.state.handle($0) }
         bridge.onPermission = { [weak self] m, box in self?.state.addRequest(m, box) }
         bridge.onPermissionGone = { [weak self] box in self?.state.dropRequest(box) }
-        bridge.start()
+        applyPrefs()
+        NotificationCenter.default.addObserver(forName: .adaApplyPrefs, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyPrefs() }
+        }
+        NotificationCenter.default.addObserver(forName: .adaOpenSettings, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showSettings() }
+        }
+        NotificationCenter.default.addObserver(forName: .adaOpenHelp, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showHelp() }
+        }
+        state.$infoHover.removeDuplicates().sink { [weak self] on in self?.infoTip(on) }.store(in: &cancellables)
         state.$clipOpen.dropFirst().sink { [weak self] open in
             guard let self else { return }
             if open { self.reposition(open: true); self.panel.makeKey() }
@@ -114,8 +123,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dn.addObserver(forName: .init("ada.debug.frames"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let s = self else { return }
+                Log.w("info icon x=\(s.infoRect()?.minX ?? -1)...\(s.infoRect()?.maxX ?? -1) hotkeys shot=\(s.hotkey.key) sel=\(s.selHotkey.key) clipRunning=\(s.state.clip.running) bridge=\(s.bridge.running) lang=\(Lang.isTR ? "tr" : "en")")
                 Log.w("frames iconsW=\(Geo.iconsW(s.notch, s.state.iconCount, stats: s.state.statsCount, big: true)) clipW=\(Geo.clipW) icons=\(s.state.iconCount) stats=\(s.state.statsCount) padL=padR=16 mode=\(s.state.mode) hov=\(s.state.hovering) pinned=\(s.state.pinned) panel=\(s.panel.frame) inside=\(s.mouseInside())")
             }
+        }
+        dn.addObserver(forName: .init("ada.debug.settings"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { SettingsNav.initial = Int((n.object as? String) ?? "0") ?? 0; self?.settingsHost.close(); self?.showSettings() }
+        }
+        dn.addObserver(forName: .init("ada.debug.help"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { if (n.object as? String) == "close" { self?.helpHost.close() } else { self?.showHelp() } }
+        }
+        dn.addObserver(forName: .init("ada.debug.pref"), object: nil, queue: .main) { n in
+            let p = ((n.object as? String) ?? "").components(separatedBy: "=")
+            MainActor.assumeIsolated { if p.count == 2 { if p[1] == "true" || p[1] == "false" { PrefStore.shared.set(p[0], p[1] == "true") } else { PrefStore.shared.set(p[0], p[1]) } } }
+        }
+        dn.addObserver(forName: .init("ada.debug.info"), object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated { self?.state.infoHover = (n.object as? String) != "off" }
         }
         dn.addObserver(forName: .init("ada.debug.ask"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.ask.show() }
@@ -255,8 +278,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
     }
 
+    /// Bilgi ikonunun ekran dikdörtgeni (ada genişlemişken; içerik ortalı, sağ uçta: ... dişli, bilgi).
+    func infoRect() -> NSRect? {
+        guard state.mode == .expanded || state.clipOpen else { return nil }
+        let s = screen()
+        let contentW = Geo.iconsW(notch, state.iconCount, stats: state.statsCount, big: true) - 32
+        let right = s.frame.midX + contentW / 2
+        return NSRect(x: right - 22, y: s.frame.maxY - notch.height - 46, width: 22, height: 46)
+    }
+
+    func applyPrefs() {
+        let p = PrefStore.shared
+        hotkey.key = DKey.load(DKey.shotKey, .ctrl); selHotkey.key = DKey.load(DKey.selKey, .cmdR)
+        if p.bool("feat.shot", true) { hotkey.start() } else { hotkey.stop() }
+        if p.bool("feat.sel", true) { selHotkey.start() } else { selHotkey.stop() }
+        if p.bool("feat.clip", true) { state.clip.start() } else { state.clip.stop() }
+        if p.bool("feat.bridge", true) { bridge.start() } else { bridge.stop() }
+        accelCtl.applyKeys()
+        registerLogin()
+    }
+
+    func showSettings() {
+        settingsHost.show(title: L("Ada Ayarları", "Ada Settings"), size: NSSize(width: 700, height: 580), min: NSSize(width: 640, height: 500)) { SettingsView(state: state) }
+    }
+    func showHelp() {
+        helpHost.show(title: L("Ada Yardım", "Ada Help"), size: NSSize(width: 640, height: 640), min: NSSize(width: 560, height: 480)) { HelpView() }
+    }
+
+    func infoTip(_ on: Bool) {
+        if !on { tipPanel?.orderOut(nil); tipPanel?.contentView = nil; tipPanel = nil; return }
+        guard tipPanel == nil else { return }
+        let host = NSHostingView(rootView: InfoTip(state: state)); host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize, s = screen()
+        let open = state.clipOpen
+        let x = open ? s.frame.midX + Geo.clipW / 2 + 8 : s.frame.midX - size.width / 2
+        let y = s.frame.maxY - notch.height - 46 - 8 - size.height
+        let p = TipPanel(contentRect: NSRect(x: min(x, s.frame.maxX - size.width - 8), y: y, width: size.width, height: size.height),
+                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = .statusBar; p.ignoresMouseEvents = true
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        p.contentView = host; p.orderFrontRegardless(); tipPanel = p
+        Log.w("bilgi ipucu: \(p.frame)")
+    }
+
     func mouseMoved() {
         let inside = islandInside()
+        let onInfo = inside && (infoRect()?.contains(NSEvent.mouseLocation) ?? false)
+        if onInfo != state.infoHover { state.infoHover = onInfo }
         panel.ignoresMouseEvents = !mouseInside()
         if inside {
             leaveTask?.cancel(); leaveTask = nil
@@ -306,8 +374,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func registerLogin() {
         // Yalnızca .app paketi olarak çalışırken geçerli.
-        if Bundle.main.bundlePath.hasSuffix(".app"), SMAppService.mainApp.status != .enabled {
-            try? SMAppService.mainApp.register()
+        guard Bundle.main.bundlePath.hasSuffix(".app") else { return }
+        if PrefStore.shared.bool("launch.login", true) {
+            if SMAppService.mainApp.status != .enabled { try? SMAppService.mainApp.register() }
+        } else if SMAppService.mainApp.status == .enabled {
+            try? SMAppService.mainApp.unregister()
         }
     }
 }

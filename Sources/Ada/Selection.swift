@@ -5,16 +5,25 @@ import SwiftUI
 
 enum SelAction: CaseIterable {
     case ask, translate, fix, summarize
-    var title: String { ["Claude'a sor", "Çevir", "Düzelt", "Özetle"][SelAction.allCases.firstIndex(of: self)!] }
+    var title: String { (Lang.isTR ? ["Claude'a sor", "Çevir", "Düzelt", "Özetle"] : ["Ask Claude", "Translate", "Fix", "Summarize"])[SelAction.allCases.firstIndex(of: self)!] }
     var icon: String { ["questionmark.bubble", "character.bubble", "checkmark.circle", "text.alignleft"][SelAction.allCases.firstIndex(of: self)!] }
     /// Özetle her zaman Gemini; Claude'a sor her zaman Claude; diğerleri seçili varsayılan yapay zekâ.
     var target: AI { self == .summarize ? .gemini : self == .ask ? .claude : Prefs.target }
+    /// Hazır prompt, seçili dilde yazılır ve cevap da o dilde istenir.
     var prompt: String {
+        if Lang.isTR {
+            switch self {
+            case .ask: return "Şu metin hakkında yardımcı ol (Türkçe cevap ver):"
+            case .translate: return "Aşağıdaki metni Türkçeye çevir (zaten Türkçeyse İngilizceye). Sadece çeviriyi yaz:"
+            case .fix: return "Aşağıdaki metnin yazım ve dil bilgisi hatalarını düzelt, anlamı ve tonu koru. Sadece düzeltilmiş metni yaz:"
+            case .summarize: return "Aşağıdaki metni Türkçe olarak kısa ve net özetle:"
+            }
+        }
         switch self {
-        case .ask: return "Şu metin hakkında yardımcı ol:"
-        case .translate: return "Aşağıdaki metni Türkçeye çevir (zaten Türkçeyse İngilizceye). Sadece çeviriyi yaz:"
-        case .fix: return "Aşağıdaki metnin yazım ve dil bilgisi hatalarını düzelt, anlamı ve tonu koru. Sadece düzeltilmiş metni yaz:"
-        case .summarize: return "Aşağıdaki metni kısa ve net özetle:"
+        case .ask: return "Help me with the following text (reply in English):"
+        case .translate: return "Translate the following text into English (into Turkish if it is already English). Write only the translation:"
+        case .fix: return "Fix the spelling and grammar of the following text, keeping its meaning and tone. Write only the corrected text:"
+        case .summarize: return "Summarize the following text briefly and clearly, in English:"
         }
     }
 }
@@ -26,7 +35,7 @@ struct SelView: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("Seçili metin").font(.system(size: 12, weight: .semibold))
+                Text(L("Seçili metin", "Selected text")).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button(action: onClose) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
@@ -37,7 +46,7 @@ struct SelView: View {
                 ForEach(SelAction.allCases, id: \.self) { a in
                     Button { onPick(a) } label: { Label(a.title, systemImage: a.icon).font(.system(size: 11)).frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).tint(.gray.opacity(0.5))
-                        .help("\(a.target.name)'a yapıştırır; göndermek sana kalır")
+                        .help(L("\(a.target.name)'a yapıştırır; göndermek sana kalır", "Pastes into \(a.target.name); sending is up to you"))
                 }
             }
         }

@@ -45,7 +45,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, stats: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, n = CGFloat(count)
-        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 34 : 0))
+        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 68 : 0))
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, stats: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipWidth(notch, count, stats: stats), height: 46) }
@@ -114,39 +114,14 @@ struct AdaView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { Log.w("tık: Kaynak"); state.togglePanel(.procs) }
                     if big {   // genişleme dişliye yer açar
-Menu {
-                            Toggle("Sabit açık", isOn: $state.pinned)
-                            Menu("Adadaki ikonlar") {
-                                ForEach(Slot.allCases, id: \.self) { Toggle($0.title, isOn: state.slotBinding($0)) }
-                            }
-                            Picker("Tema", selection: $state.theme) {
-                                ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
-                            }
-                            Menu("Kaynak uyarısı eşikleri") {
-                                Picker("Bir uygulama işlemcinin", selection: $state.alertCPU) {
-                                    ForEach([15, 25, 30, 40, 60], id: \.self) { Text("%\($0)'inden fazlasını kullanırsa").tag($0) }
-                                }
-                                Picker("Bir uygulama RAM'in", selection: $state.alertRAM) {
-                                    ForEach([15, 25, 35, 50], id: \.self) { Text("%\($0)'inden fazlasını kullanırsa").tag($0) }
-                                }
-                            }
-                            Divider()
-                            Picker("Ekran görüntüsü hedefi", selection: $state.shotTarget) {
-                                ForEach(AI.allCases, id: \.self) { Text($0.name).tag($0) }
-                            }
-                            Picker("Açılış: \(state.shotTarget.name)", selection: $state.shotOpen) {
-                                Text("Masaüstü uygulaması").tag("app"); Text("Tarayıcı (Chrome)").tag("web")
-                            }
-                            Divider()
-                            Button("Claude Code bağlantısını kur") { let r = HookInstaller.install(); state.toast(r.hasPrefix("!") ? String(r.dropFirst()) : r) }
-                            Button("Claude Code bağlantısını kaldır") { state.toast(HookInstaller.install(remove: true)) }
-                            Divider()
-                            Button("Ada'dan çık") { NSApp.terminate(nil) }
-                        } label: {
-                            Image(systemName: "gearshape.fill").font(.system(size: 14))
-                                .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
-                        }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+Image(systemName: "gearshape.fill").font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                            .onTapGesture { Log.w("tık: Ayarlar"); NotificationCenter.default.post(name: .adaOpenSettings, object: nil) }
+                        Image(systemName: "info.circle").font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(state.infoHover ? 1 : 0.75)).frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                            .onTapGesture { Log.w("tık: Bilgi"); NotificationCenter.default.post(name: .adaOpenHelp, object: nil) }
                         
                     }
                 }
@@ -168,6 +143,8 @@ Menu {
                 }
             }
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: m == .line ? 6 : 16, bottomTrailingRadius: m == .line ? 6 : 16))
+            .shadow(color: theme.colors[0].opacity(state.notifying && state.animType == "glow" ? 0.9 : 0), radius: state.notifying && state.animType == "glow" ? 14 : 0)
+            .scaleEffect(state.notifying && state.animType == "bounce" ? 1.1 : 1, anchor: .top)
         }
         .overlay(alignment: .top) {
             if let r = state.requests.first {
@@ -197,6 +174,7 @@ Menu {
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.hogAlert)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.toastText)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: m)
+        .animation(.spring(response: 0.3, dampingFraction: 0.45), value: state.notifying)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: state.clipOpen)
     }
 }
