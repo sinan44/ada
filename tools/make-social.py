@@ -18,8 +18,8 @@ def font(s,b=True):
         try: return ImageFont.truetype(p,s)
         except: pass
     return ImageFont.load_default()
-cols=[(120,170,255),(255,255,255),(255,150,90),(90,220,150),(255,200,80),(200,140,255),(255,255,255),(140,200,255)]
-for i,c in enumerate(cols): d.rounded_rectangle((372+i*68,41,372+i*68+36,77),radius=10,outline=c,width=3)
+strip=Image.open("docs/img/island-strip.png").convert("RGBA")
+bg.paste(strip,(330+(620-strip.width)//2,26+(66-strip.height)//2),strip)
 icon=Image.open("assets/icon.png").convert("RGBA").resize((170,170))
 bg.paste(icon,(555,170),icon)
 d=ImageDraw.Draw(bg)
