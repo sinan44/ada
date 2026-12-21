@@ -68,6 +68,7 @@ final class AppState: ObservableObject {
     @Published var clipOpen = false
     var onAsk: (() -> Void)?
     let clip = ClipStore()
+    let shortcuts = ShortcutStore()
     /// Aktif modüller (sonraki görevler bunu besler).
     @Published var active: Set<Module> = []
     @Published var pinned = (UserDefaults.standard.object(forKey: "pinned") as? Bool) ?? false {

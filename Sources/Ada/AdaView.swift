@@ -86,6 +86,7 @@ Menu {
                             Picker("Tema", selection: $state.theme) {
                                 ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
                             }
+                            Button("Kısayollar…") { state.clip.requestedTab = .shortcuts; state.clipOpen = true }
                             Divider()
                             Picker("Ekran görüntüsü hedefi", selection: $state.shotTarget) {
                                 ForEach(AI.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -110,7 +111,7 @@ Menu {
             }
             .frame(width: sz.width, height: sz.height, alignment: .top)
             if state.clipOpen && big {
-                ClipView(store: state.clip).frame(width: Geo.clipW, height: Geo.clipH)
+                ClipView(store: state.clip, shortcuts: state.shortcuts).frame(width: Geo.clipW, height: Geo.clipH)
                     .transition(.opacity)
             }
             }
@@ -141,6 +142,7 @@ Menu {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onDrop(of: ["public.file-url"], isTargeted: nil) { state.shortcuts.drop($0) }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.toastText)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: m)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: state.clipOpen)

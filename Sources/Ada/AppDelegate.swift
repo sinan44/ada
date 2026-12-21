@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shot.onDone = { [weak self] in self?.state.toast($0) }
         ask.onDone = { [weak self] in self?.state.toast($0) }
         state.clip.onToast = { [weak self] in self?.state.toast($0) }
+        state.shortcuts.onToast = { [weak self] in self?.state.toast($0) }
         state.onAsk = { [weak self] in self?.ask.toggle() }
         hotkey.onTrigger = { [weak self] in self?.shot.begin() }
         hotkey.start()
@@ -136,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.ignoresMouseEvents = true   // yalnızca görünen alanın üstündeyken tıklama alır
         panel.contentView = FirstMouseHost(rootView: AdaView(state: state, notch: notch))
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in   // sürükle-bırak için ada alanı tıklama alsın
+            MainActor.assumeIsolated { self?.mouseMoved() }
+        }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
             MainActor.assumeIsolated { self?.mouseMoved() }
         }
