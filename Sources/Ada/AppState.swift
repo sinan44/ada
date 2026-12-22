@@ -116,14 +116,15 @@ final class AppState: ObservableObject {
     }
     /// Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde en çok kaç ikon sığar (nil = sınır yok).
     @Published var closedLimit: Int? = nil
-    /// Çentiksiz ekranda menü adaya değiyorsa kapalı ada menünün sağına kayar (px, + = sağa).
-    @Published var closedOffset: CGFloat = 0
+    /// Çentiksiz ekranda kapalı ada menüye / durum simgelerine değecekse: ekranın en üstünde 3 pt'lik ince çizgi (hover'da tam açılır).
+    @Published var closedThin = false
     func showClosed(_ id: String) -> Bool { guard let l = closedLimit else { return true }; return (closedKeys.firstIndex(of: id) ?? 0) < l }
     var closedIconCount: Int { min(closedKeys.count, closedLimit ?? .max) }
     var closedStatsCount: Int { 0 }
     func geoSize(_ m: Mode, notch: CGSize, clip: Bool = false) -> CGSize {
         let big = m == .expanded
-        return Geo.size(m, notch: notch, count: big ? iconCount : closedIconCount, stats: big ? statsCount : closedStatsCount, clip: clip)
+        let sz = Geo.size(m, notch: notch, count: big ? iconCount : closedIconCount, stats: big ? statsCount : closedStatsCount, clip: clip)
+        return (closedThin && !big) ? CGSize(width: sz.width, height: 3) : sz
     }
     @Published var notifying = false
     @Published var clipOpen = false
@@ -257,7 +258,7 @@ final class AppState: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : ((notifying && animType == "grow") ? .notify : (closedIconCount + closedStatsCount == 0 ? .line : .icons)) }
+    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : ((notifying && animType == "grow") ? .notify : (closedThin || closedIconCount + closedStatsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] {
         [.music, .calendar, .timer, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }

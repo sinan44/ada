@@ -356,33 +356,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     var axWarned = false
+    /// Sağdaki durum simgelerinin en sol kenarı (CGWindowList, katman 25; Ada'nın kendisi hariç). Ölçülemezse nil.
+    func statusItemsLeft() -> CGFloat? {
+        let s = screen(), me = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        var minX: CGFloat?
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 25, (w[kCGWindowOwnerPID as String] as? Int32) != me,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let x = b["X"] ?? 0, y = b["Y"] ?? 0, wd = b["Width"] ?? 0, h = b["Height"] ?? 0
+            guard y < 8, h > 8, h < 60, wd > 0, wd < 400, x > s.frame.midX, x < s.frame.maxX else { continue }
+            minX = min(minX ?? .infinity, x)
+        }
+        return minX
+    }
     func applyMenuEnd(_ end: CGFloat?) {
         lastMenuEnd = end
         let trusted = AXIsProcessTrusted()
-        Log.w("menü ölçümü: izin=\(trusted) menüSonu=\(end.map { Int($0) } ?? -1) ada=\(Int(Geo.iconsW(notch, state.closedKeys.count, stats: 0))) orta=\(Int(screen().frame.midX))")
-        if !trusted, !axWarned { axWarned = true; state.toast(L("Menü çakışması için Erişilebilirlik izni gerekli (Ayarlar → Gizlilik)", "Accessibility permission needed to avoid the app menu (System Settings → Privacy)")) }
-        let s = screen()
-        var limit: Int? = nil
-        var offset: CGFloat = 0
-        if let end {
-            let n = state.closedKeys.count
-            if notch.height > 0 {
-                let maxW = 2 * (s.frame.midX - end - 10)
-                if Geo.iconsW(notch, n, stats: 0) > maxW {
-                    limit = 0
-                    for k in stride(from: n, through: 0, by: -1) where Geo.iconsW(notch, k, stats: 0) <= maxW { limit = k; break }
-                }
-            } else if s.frame.midX - Geo.iconsW(notch, n, stats: 0) / 2 < end + 10 {
-                // Çentiksiz ekran: menü ortaya taşıyor → ada menünün hemen sağına kayar; sağdaki durum simgelerine kadar sığan kadar ikon.
-                let left = end + 10, avail = s.frame.maxX - 360 - left
-                var k = n
-                while k > 0, Geo.iconsW(notch, k, stats: 0) > avail { k -= 1 }
-                limit = k == n ? nil : k
-                offset = min(160, max(0, left + Geo.iconsW(notch, k, stats: 0) / 2 - s.frame.midX))
-            }
+        let s = screen(), right = statusItemsLeft()
+        let w = Geo.iconsW(notch, state.closedKeys.count, stats: 0)
+        var thin = false
+        if notch.height == 0 {
+            // Çentiksiz ekran: ada menü çubuğunun ortasında. Menüye ya da sağdaki simgelere değecekse ya da ölçülemiyorsa ince çizgi.
+            if let end, let right { thin = s.frame.midX - w / 2 < end + 8 || s.frame.midX + w / 2 > right - 8 } else { thin = true }
         }
-        if offset != state.closedOffset { state.closedOffset = offset; Log.w("kapalı ada kayması=\(Int(offset)) (adanın sol kenarı=\(Int(s.frame.midX + offset - Geo.iconsW(notch, limit ?? state.closedKeys.count, stats: 0) / 2)))") }
-        if limit != state.closedLimit { state.closedLimit = limit; Log.w("menü sonu=\(end.map { Int($0) } ?? -1) kapalı ikon sınırı=\(limit.map(String.init) ?? "yok")") }
+        Log.w("menü ölçümü: izin=\(trusted) menüSonu=\(end.map { Int($0) } ?? -1) simgeSol=\(right.map { Int($0) } ?? -1) adaSol=\(Int(s.frame.midX - w / 2)) adaSağ=\(Int(s.frame.midX + w / 2)) → \(thin ? "ince çizgi" : "ikonlu")")
+        if !trusted, !axWarned { axWarned = true; state.toast(L("Menü çakışması için Erişilebilirlik izni gerekli (Ayarlar → Gizlilik)", "Accessibility permission needed to avoid the app menu (System Settings → Privacy)")) }
+        if thin != state.closedThin { state.closedThin = thin }
     }
 
     // MARK: Tam ekran: başka bir uygulama ekranı tamamen kaplıyorsa ada gizlenir, çıkınca geri gelir.
@@ -460,8 +460,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hit = state.geoSize(state.mode, notch: notch)
         let bodyW = hit.width, bodyH = hit.height
         if dy <= notch.height { return dx <= notch.width / 2 }
-        let dxs = abs(p.x - (s.frame.midX + (state.mode == .expanded ? 0 : state.closedOffset)))   // kapalı ada kaymışsa tıklama/hover alanı da kayar
-        return dxs <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
+        let thin = state.closedThin && state.mode != .expanded   // ince çizgi: yalnızca çizginin kendisi (+1 pt) hover/tıklama alır, alttaki menüler tıklanabilir
+        return dx <= bodyW / 2 && dy <= notch.height + (thin ? bodyH + 1 : max(bodyH, 6))
     }
 
     /// Bilgi ikonunun ekran dikdörtgeni (ada genişlemişken; içerik ortalı, sağ uçta: ... dişli, bilgi).

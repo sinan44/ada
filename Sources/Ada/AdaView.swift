@@ -175,8 +175,6 @@ struct AdaView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .offset(x: big ? 0 : state.closedOffset)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: state.closedOffset)
         .onDrop(of: ["public.file-url"], isTargeted: nil) { p in
             // Kısayol paneli açıkken (ya da raf kapalıyken) kısayol ekler; aksi halde dosya rafına park eder.
             if state.clipOpen && state.panelKind == .magic { return state.magic.drop(p) }
