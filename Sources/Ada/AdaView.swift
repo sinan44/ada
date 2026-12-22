@@ -50,7 +50,7 @@ enum Geo {
     /// İkon şeridinin sabit genişliği: hover'da ada büyür ama ikonlar aynı yerde kalır.
     static func iconsW(_ notch: CGSize, _ count: Int, stats: Int, big: Bool = false) -> CGFloat {
         let s: CGFloat = big ? 1.0 : 0.8, n = CGFloat(count)
-        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + 32 + (big ? 2 * 76 : 0))
+        return max(notch.width, s * (22 * n + 43 * CGFloat(stats) + 12 * (n + (stats > 0 ? 1 : 0))) + (big ? 2 * 22 + 2 * 12 : 0) + 32)
     }
     static func size(_ m: AppState.Mode, notch: CGSize, count: Int, stats: Int, clip: Bool = false) -> CGSize {
         if clip && m == .expanded { return CGSize(width: clipWidth(notch, count, stats: stats), height: 46) }
@@ -70,7 +70,7 @@ struct AdaView: View {
     var body: some View {
         let m = state.mode
         let theme = state.theme
-        let sz = Geo.size(m, notch: notch, count: state.iconCount, stats: state.statsCount, clip: state.clipOpen)
+        let sz = state.geoSize(m, notch: notch, clip: state.clipOpen)
         let big = m == .expanded
         let sc: CGFloat = big ? 1.0 : 0.8
         let ic: CGFloat = 22 * sc
@@ -80,53 +80,47 @@ struct AdaView: View {
             ZStack(alignment: .top) {
                 HStack(spacing: 12 * sc) {
                     // Her zaman duranlar: Claude (kapalıysa soluk), Pano, Sor
-                    if state.shows(.ai) { aiSlot(size: ic, theme: theme)
+                    if (big || state.showClosed("ai")) && state.shows(.ai) { aiSlot(size: ic, theme: theme)
                         .hit("Yapay zekâ", state) }
-                    if state.shows(.clip) { modIcon(.clipboard, size: ic, theme: theme, dim: false)
+                    if (big || state.showClosed("clip")) && state.shows(.clip) { modIcon(.clipboard, size: ic, theme: theme, dim: false)
                         .hit("Pano", state) }
-                    if state.shows(.ask) { Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
+                    if (big || state.showClosed("ask")) && state.shows(.ask) { Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(.white.opacity(0.85)).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Sor", state) }
-                    if state.shows(.folder) { Image(systemName: "folder.fill").font(.system(size: 14 * sc))
+                    if big && state.shows(.folder) { Image(systemName: "folder.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Klasör", state) }
-                    if state.shows(.tools) { Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
+                    if (big || state.showClosed("tools")) && state.shows(.tools) { Image(systemName: "bolt.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[2]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Araçlar", state) }
-                    if state.shows(.templates) { Image(systemName: "text.quote").font(.system(size: 14 * sc))
+                    if big && state.shows(.templates) { Image(systemName: "text.quote").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Şablonlar", state) }
-                    if state.shows(.shelf) { Image(systemName: "tray.full.fill").font(.system(size: 14 * sc))
+                    if (big || state.showClosed("shelf")) && state.shows(.shelf) { Image(systemName: "tray.full.fill").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[1]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Raf", state) }
-                    if state.shows(.magic) { Image(systemName: "wand.and.stars").font(.system(size: 14 * sc))
+                    if (big || state.showClosed("magic")) && state.shows(.magic) { Image(systemName: "wand.and.stars").font(.system(size: 14 * sc))
                         .foregroundStyle(theme.colors[0]).frame(width: ic, height: ic)
                         .contentShape(Rectangle())
                         .hit("Sihirli araç", state) }
                     // Sadece aktifken: müzik, indirilenler
-                    ForEach(state.extras, id: \.self) { m in
+                    ForEach(state.extras.filter { big || state.showClosed("mod:\($0.rawValue)") }, id: \.self) { m in
                         Group {
                             if m == .timer { TimerRing(p: state.pomodoro, size: ic, color: theme.colors[2]) }
                             else { modIcon(m, size: ic, theme: theme, dim: false) }
                         }.hit("mod:\(m.rawValue)", state)
                     }
-                    StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram), mono: theme.mono)
-                        .contentShape(Rectangle())
-                        .hit("Kaynak", state)
-                }
-                .frame(height: 34)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.stripFrame = $0 }
-            }
-            .frame(width: sz.width, height: sz.height, alignment: .center)
-            // Dişli + bilgi: ikon şeridinin dışında, sağ kenarda; şerit iki yana eşit boşlukla ortalı kalır → hover'da ikonlar yana kaymaz.
-            .overlay(alignment: .trailing) {
-                if big {
-                    HStack(spacing: 12) {
+                    if big && (state.shows(.cpu) || state.shows(.ram)) {
+                        StatsView(stats: state.stats, sc: sc, cpu: state.shows(.cpu), ram: state.shows(.ram), mono: theme.mono)
+                            .contentShape(Rectangle())
+                            .hit("Kaynak", state)
+                    }
+                    if big {
                         Image(systemName: "gearshape.fill").font(.system(size: 14))
                             .foregroundStyle(.white.opacity(0.75)).frame(width: 22, height: 22)
                             .contentShape(Rectangle())
@@ -137,9 +131,12 @@ struct AdaView: View {
                             .contentShape(Rectangle())
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.infoFrame = $0 }
                             .hit("Bilgi", state)
-                    }.padding(.trailing, 14).frame(height: 34)
+                    }
                 }
+                .frame(height: 34)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.stripFrame = $0 }
             }
+            .frame(width: sz.width, height: sz.height, alignment: .center)
             if state.clipOpen && big {
                 panelContent.frame(width: Geo.clipWidth(notch, state.iconCount, stats: state.statsCount), height: Geo.clipH)
                     .transition(.opacity)

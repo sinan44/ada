@@ -4,10 +4,10 @@ set -e
 cd "$(dirname "$0")"
 # CLT çift modulemap hatası için vfs overlay (tools/vfs.json)
 mkdir -p .build && swiftc -O -swift-version 5 -vfsoverlay tools/vfs.json -o .build/Ada Sources/Ada/*.swift
-APP=Ada.app
-rm -rf $APP && mkdir -p $APP/Contents/MacOS
-cp .build/Ada $APP/Contents/MacOS/Ada
-cat > $APP/Contents/Info.plist <<P
+APP=${ADA_APP:-Ada.app}
+rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS"
+cp .build/Ada "$APP/Contents/MacOS/Ada"
+cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -29,6 +29,6 @@ cat > $APP/Contents/Info.plist <<P
 <key>NSSpeechRecognitionUsageDescription</key><string>Sesli dikte cihaz üstünde yazıya çevrilir.</string>
 </dict></plist>
 P
-mkdir -p $APP/Contents/Resources && cp assets/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
-codesign --force --sign "${ADA_SIGN_ID:-$(security find-identity -p codesigning | grep -q "Ada Local Signing" && echo "Ada Local Signing" || echo -)}" --identifier com.sinan.ada $APP
-echo "Hazır: $PWD/$APP"
+mkdir -p "$APP/Contents/Resources" && cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+codesign --force --sign "${ADA_SIGN_ID:-$(security find-identity -p codesigning | grep -q "Ada Local Signing" && echo "Ada Local Signing" || echo -)}" --identifier com.sinan.ada "$APP"
+echo "Hazır: $APP"

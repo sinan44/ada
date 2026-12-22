@@ -352,7 +352,7 @@ private struct ShortcutsTab: View {
                           key: DKey.shotKey, def: .ctrl, other: DKey.selKey, otherDef: .cmdR, onKey: "feat.shot")
                 DoubleRow(title: L("Seçili metin menüsü", "Selected-text menu"), detail: L("Claude'a sor · Çevir · Düzelt · Özetle", "Ask Claude · Translate · Fix · Summarize"),
                           key: DKey.selKey, def: .cmdR, other: DKey.shotKey, otherDef: .ctrl, onKey: "feat.sel")
-                Hint(L("0,3 sn içinde iki kez bas; arada başka tuş olmamalı. Option, Shift, sol ⌘ ve Fn seçilemez (çakışır / yanlışlıkla tetiklenir).",
+                Hint(L("0,45 sn içinde iki kez bas; arada başka tuş olmamalı. Option, Shift, sol ⌘ ve Fn seçilemez (çakışır / yanlışlıkla tetiklenir).",
                        "Press twice within 0.3 s with no other key in between. Option, Shift, left ⌘ and Fn can't be chosen (conflicts / accidental triggers)."))
             }
             Section(L("Ek global kısayollar", "Extra global shortcuts")) {

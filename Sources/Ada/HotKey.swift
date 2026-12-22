@@ -3,7 +3,7 @@ import AppKit
 /// Çift Ctrl algılayıcı (alan adı `option` = hedef değiştirici, burada Ctrl) (saf mantık; test edilebilir).
 /// Kural: Ctrl tek başına kısa basılıp bırakılır, 0,3 sn içinde tekrar; arada başka tuş/tık/değiştirici yok.
 struct DoubleOption {
-    static let gap = 0.3, maxHold = 0.3
+    static let gap = 0.45, maxHold = 0.4
     enum Ev { case flags(option: Bool, other: Bool), key, click }
     private var downAt: Double?
     private var lastUp: Double?

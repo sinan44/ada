@@ -5,9 +5,9 @@
 set -e
 cd "$(dirname "$0")"
 VER=$(grep -o 'version = "[^"]*"' Sources/Ada/About.swift | head -1 | cut -d'"' -f2)
-ADA_SIGN_ID=- ./build.sh
 DIST=dist; rm -rf $DIST && mkdir -p $DIST/dmg
-cp -R Ada.app $DIST/dmg/
+# Dağıtım kopyası ayrı yola derlenir: yerel Ada.app (yerel sertifikalı, izinleri geçerli) bozulmaz.
+ADA_SIGN_ID=- ADA_APP="$PWD/$DIST/dmg/Ada.app" ./build.sh
 ln -s /Applications $DIST/dmg/Applications
 DMG="$DIST/Ada-$VER.dmg"
 hdiutil create -volname "Ada" -srcfolder $DIST/dmg -ov -format UDZO "$DMG" >/dev/null

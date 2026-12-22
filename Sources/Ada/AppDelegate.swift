@@ -306,6 +306,103 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         reposition()
         panel.orderFrontRegardless()
+        setupFullScreenWatch()
+        setupMenuWatch()
+    }
+
+    // MARK: Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde ikonlar sondan kırpılır (Erişilebilirlik ile ölçülür; yalnızca uygulama değişince).
+    func setupMenuWatch() {
+        let ws = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { for d in [0.15, 0.8] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { self?.measureMenu() } } }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.measureMenu() }
+        }
+        state.$active.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.measureMenu() } }.store(in: &cancellables)
+        measureMenu()
+    }
+    var lastMenuEnd: CGFloat?
+    func measureMenu() {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        let pid = app.processIdentifier
+        Task.detached(priority: .utility) { [weak self] in
+            var end: CGFloat?
+            if AXIsProcessTrusted() {
+                let el = AXUIElementCreateApplication(pid)
+                AXUIElementSetMessagingTimeout(el, 0.4)
+                var bar: CFTypeRef?
+                if AXUIElementCopyAttributeValue(el, kAXMenuBarAttribute as CFString, &bar) == .success, let bar {
+                    var kids: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &kids) == .success, let arr = kids as? [AXUIElement] {
+                        for k in arr {
+                            var pv: CFTypeRef?, sv: CFTypeRef?
+                            guard AXUIElementCopyAttributeValue(k, kAXPositionAttribute as CFString, &pv) == .success,
+                                  AXUIElementCopyAttributeValue(k, kAXSizeAttribute as CFString, &sv) == .success else { continue }
+                            var pt = CGPoint.zero, sz = CGSize.zero
+                            AXValueGetValue(pv as! AXValue, .cgPoint, &pt); AXValueGetValue(sv as! AXValue, .cgSize, &sz)
+                            if sz.width > 0 { end = max(end ?? 0, pt.x + sz.width) }
+                        }
+                    }
+                }
+            }
+            await MainActor.run { self?.applyMenuEnd(end) }
+        }
+    }
+    func applyMenuEnd(_ end: CGFloat?) {
+        lastMenuEnd = end
+        let s = screen()
+        var limit: Int? = nil
+        if let end, notch.height > 0 {
+            let maxW = 2 * (s.frame.midX - end - 10)
+            let n = state.closedKeys.count
+            if Geo.iconsW(notch, n, stats: 0) > maxW {
+                limit = 0
+                for k in stride(from: n, through: 0, by: -1) where Geo.iconsW(notch, k, stats: 0) <= maxW { limit = k; break }
+            }
+        }
+        if limit != state.closedLimit { state.closedLimit = limit; Log.w("menü sonu=\(end.map { Int($0) } ?? -1) kapalı ikon sınırı=\(limit.map(String.init) ?? "yok")") }
+    }
+
+    // MARK: Tam ekran: başka bir uygulama ekranı tamamen kaplıyorsa ada gizlenir, çıkınca geri gelir.
+    var fullScreenHidden = false
+    func setupFullScreenWatch() {
+        let ws = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            ws.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateFullScreen()
+                    // Tam ekran geçiş animasyonu bitince tekrar kontrol et
+                    for d in [0.6, 1.5] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { self?.updateFullScreen() } }
+                }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateFullScreen() }
+        }
+        updateFullScreen()
+    }
+    func screenHasFullScreenWindow() -> Bool {
+        let s = screen(), primaryH = NSScreen.screens.first?.frame.height ?? s.frame.height
+        let want = CGRect(x: s.frame.minX, y: primaryH - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+        let me = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowOwnerPID as String] as? Int32) != me,
+                  let b = w[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+            let r = CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
+            if abs(r.minX - want.minX) < 2, abs(r.minY - want.minY) < 2, abs(r.width - want.width) < 2, abs(r.height - want.height) < 2 { return true }
+        }
+        return false
+    }
+    func updateFullScreen() {
+        let fs = screenHasFullScreenWindow()
+        guard fs != fullScreenHidden else { return }
+        fullScreenHidden = fs
+        Log.w("tam ekran=\(fs)")
+        if fs { state.hovering = false; state.clipOpen = false; panel.orderOut(nil) } else { panel.orderFrontRegardless() }
     }
 
     func reposition(open forced: Bool? = nil) {
@@ -341,7 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if dy <= notch.height { return dx <= Geo.clipW / 2 }
             return dx <= Geo.clipW / 2 && dy <= notch.height + 46 + Geo.clipH
         }
-        let hit = Geo.size(state.mode, notch: notch, count: state.iconCount, stats: state.statsCount)
+        let hit = state.geoSize(state.mode, notch: notch)
         let bodyW = hit.width, bodyH = hit.height
         if dy <= notch.height { return dx <= notch.width / 2 }
         return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
@@ -419,6 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func mouseMoved() {
+        if fullScreenHidden { return }
         let inside = islandInside()
         let onInfo = inside && (infoRect()?.contains(NSEvent.mouseLocation) ?? false)
         if onInfo != state.infoHover { state.infoHover = onInfo }

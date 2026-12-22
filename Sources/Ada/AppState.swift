@@ -105,6 +105,23 @@ final class AppState: ObservableObject {
     /// Görünen ikon sayısı (istatistikler hariç; müzik/indirilenler dahil) ve istatistik sayısı.
     var iconCount: Int { Slot.allCases.filter { !$0.isStat && !$0.isModule && shows($0) }.count + extras.count }
     var statsCount: Int { Slot.allCases.filter { $0.isStat && shows($0) }.count }
+    /// Yalnızca üzerine gelince görünen öğeler (kapalı halde yer kaplamaz).
+    static let hoverOnly: Set<Slot> = [.templates, .folder, .cpu, .ram]
+    /// Kapalı halde görünen ikonlar, soldan sağa (menü çubuğu çakışmasında sondan kırpılır).
+    var closedKeys: [String] {
+        var k = [String]()
+        for (sl, id) in [(Slot.ai, "ai"), (.clip, "clip"), (.ask, "ask"), (.tools, "tools"), (.shelf, "shelf"), (.magic, "magic")] where shows(sl) { k.append(id) }
+        return k + extras.map { "mod:\($0.rawValue)" }
+    }
+    /// Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde en çok kaç ikon sığar (nil = sınır yok).
+    @Published var closedLimit: Int? = nil
+    func showClosed(_ id: String) -> Bool { guard let l = closedLimit else { return true }; return (closedKeys.firstIndex(of: id) ?? 0) < l }
+    var closedIconCount: Int { min(closedKeys.count, closedLimit ?? .max) }
+    var closedStatsCount: Int { 0 }
+    func geoSize(_ m: Mode, notch: CGSize, clip: Bool = false) -> CGSize {
+        let big = m == .expanded
+        return Geo.size(m, notch: notch, count: big ? iconCount : closedIconCount, stats: big ? statsCount : closedStatsCount, clip: clip)
+    }
     @Published var notifying = false
     @Published var clipOpen = false
     var onAsk: (() -> Void)?
@@ -231,7 +248,7 @@ final class AppState: ObservableObject {
         Task { try? await Task.sleep(for: .seconds(3)); self.notifying = false }
     }
 
-    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : ((notifying && animType == "grow") ? .notify : (iconCount + statsCount == 0 ? .line : .icons)) }
+    var mode: Mode { (hovering || pinned || clipOpen) ? .expanded : ((notifying && animType == "grow") ? .notify : (closedIconCount + closedStatsCount == 0 ? .line : .icons)) }
     /// Yalnızca aktifken görünen ikonlar (müzik, indirilenler).
     var extras: [Module] {
         [.music, .calendar, .timer, .downloads].filter { m in active.contains(m) && Slot.allCases.first(where: { $0.module == m }).map(shows) ?? true }
