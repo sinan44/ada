@@ -116,6 +116,8 @@ final class AppState: ObservableObject {
     }
     /// Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde en çok kaç ikon sığar (nil = sınır yok).
     @Published var closedLimit: Int? = nil
+    /// Çentiksiz ekranda menü adaya değiyorsa kapalı ada menünün sağına kayar (px, + = sağa).
+    @Published var closedOffset: CGFloat = 0
     func showClosed(_ id: String) -> Bool { guard let l = closedLimit else { return true }; return (closedKeys.firstIndex(of: id) ?? 0) < l }
     var closedIconCount: Int { min(closedKeys.count, closedLimit ?? .max) }
     var closedStatsCount: Int { 0 }

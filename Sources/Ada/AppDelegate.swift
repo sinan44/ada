@@ -363,14 +363,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !trusted, !axWarned { axWarned = true; state.toast(L("Menü çakışması için Erişilebilirlik izni gerekli (Ayarlar → Gizlilik)", "Accessibility permission needed to avoid the app menu (System Settings → Privacy)")) }
         let s = screen()
         var limit: Int? = nil
+        var offset: CGFloat = 0
         if let end {
-            let maxW = 2 * (s.frame.midX - end - 10)
             let n = state.closedKeys.count
-            if Geo.iconsW(notch, n, stats: 0) > maxW {
-                limit = 0
-                for k in stride(from: n, through: 0, by: -1) where Geo.iconsW(notch, k, stats: 0) <= maxW { limit = k; break }
+            if notch.height > 0 {
+                let maxW = 2 * (s.frame.midX - end - 10)
+                if Geo.iconsW(notch, n, stats: 0) > maxW {
+                    limit = 0
+                    for k in stride(from: n, through: 0, by: -1) where Geo.iconsW(notch, k, stats: 0) <= maxW { limit = k; break }
+                }
+            } else if s.frame.midX - Geo.iconsW(notch, n, stats: 0) / 2 < end + 10 {
+                // Çentiksiz ekran: menü ortaya taşıyor → ada menünün hemen sağına kayar; sağdaki durum simgelerine kadar sığan kadar ikon.
+                let left = end + 10, avail = s.frame.maxX - 360 - left
+                var k = n
+                while k > 0, Geo.iconsW(notch, k, stats: 0) > avail { k -= 1 }
+                limit = k == n ? nil : k
+                offset = min(160, max(0, left + Geo.iconsW(notch, k, stats: 0) / 2 - s.frame.midX))
             }
         }
+        if offset != state.closedOffset { state.closedOffset = offset; Log.w("kapalı ada kayması=\(Int(offset)) (adanın sol kenarı=\(Int(s.frame.midX + offset - Geo.iconsW(notch, limit ?? state.closedKeys.count, stats: 0) / 2)))") }
         if limit != state.closedLimit { state.closedLimit = limit; Log.w("menü sonu=\(end.map { Int($0) } ?? -1) kapalı ikon sınırı=\(limit.map(String.init) ?? "yok")") }
     }
 
@@ -449,7 +460,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hit = state.geoSize(state.mode, notch: notch)
         let bodyW = hit.width, bodyH = hit.height
         if dy <= notch.height { return dx <= notch.width / 2 }
-        return dx <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
+        let dxs = abs(p.x - (s.frame.midX + (state.mode == .expanded ? 0 : state.closedOffset)))   // kapalı ada kaymışsa tıklama/hover alanı da kayar
+        return dxs <= bodyW / 2 && dy <= notch.height + max(bodyH, 6)
     }
 
     /// Bilgi ikonunun ekran dikdörtgeni (ada genişlemişken; içerik ortalı, sağ uçta: ... dişli, bilgi).
