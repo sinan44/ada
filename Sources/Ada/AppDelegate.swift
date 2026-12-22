@@ -308,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         setupFullScreenWatch()
         setupMenuWatch()
+        _ = keyWatch
     }
 
     // MARK: Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde ikonlar sondan kırpılır (Erişilebilirlik ile ölçülür; yalnızca uygulama değişince).
@@ -536,11 +537,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     var autoCloseTask: Task<Void, Never>?
+    var lastKeyAt = Date.distantPast
+    lazy var keyWatch: Any? = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in self?.lastKeyAt = Date(); return e }
     /// Panel açıkken fare ada/panel üstünde değilse ~1,2 sn sonra kapanır. Yazı yazarken, dikte, sürükleme ve dosya seçici açıkken kapanmaz.
     func userBusy() -> Bool {
         if NSEvent.pressedMouseButtons != 0 || Dictation.anyListening { return true }
         if NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { return true }
-        if panel.isKeyWindow, let t = panel.firstResponder as? NSTextView, t.isEditable { return true }
+        if panel.isKeyWindow, let t = panel.firstResponder as? NSTextView, t.isEditable {
+            if Date().timeIntervalSince(lastKeyAt) < 3 { return true }   // son birkaç sn'de yazıldı
+            // Yazılmış içerik kaybolacaksa açık kal (pano araması hariç: arama metni kaybolsa da sorun değil); boş alan tek başına engellemez.
+            if !t.string.isEmpty, state.panelKind != .clip { return true }
+        }
         return false
     }
     func armAutoClose() {
