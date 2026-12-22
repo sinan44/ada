@@ -93,7 +93,7 @@ enum Slot: String, CaseIterable {
 
 @MainActor
 final class AppState: ObservableObject {
-    @Published var hovering = false
+    @Published var hovering = false { didSet { if hovering && !oldValue && statsCount > 0 { stats.sample() } } }
     @Published var shown: [String: Bool] = Dictionary(uniqueKeysWithValues: Slot.allCases.map {
         ($0.rawValue, (UserDefaults.standard.object(forKey: "island.show." + $0.rawValue) as? Bool) ?? $0.defaultOn) })
     func shows(_ s: Slot) -> Bool { shown[s.rawValue] ?? s.defaultOn }
@@ -199,7 +199,7 @@ final class AppState: ObservableObject {
     func answer(_ r: AIRequest, allow: Bool) {   // yalnızca kullanıcı tıklamasıyla
         r.box.set(allow ? "allow" : "deny")
         requests.removeAll { $0.id == r.id }
-        toast(allow ? L("İzin verildi", "Allowed") : "Reddedildi")
+        toast(allow ? L("İzin verildi", "Allowed") : L("Reddedildi", "Denied"))
     }
     func dropRequest(_ box: DecisionBox) { Log.w("izin isteği iptal (istemci kapandı)"); requests.removeAll { $0.box === box } }
 
