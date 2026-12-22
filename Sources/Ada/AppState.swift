@@ -54,6 +54,7 @@ enum Module: String, CaseIterable {
 struct AIRequest: Identifiable {
     let id = UUID()
     let tool: String, title: String, detail: String
+    var name = ""
     let box: DecisionBox
 }
 
@@ -185,15 +186,21 @@ final class AppState: ObservableObject {
         case "done", "done-long":   // done-long: deneme (animasyon + ses)
             let long = m.event == "done-long" || (starts[key].map { Date().timeIntervalSince($0) >= 30 } ?? false)
             starts[key] = nil
-            toast(L("\(m.tool): iş bitti", "\(m.tool): done"))
+            toast(L("\(Self.label(m)): iş bitti", "\(Self.label(m)): done"))
             if long { notify(); playSound("Glass") }
-        case "waiting": toast(L("\(m.tool) seni bekliyor", "\(m.tool) is waiting for you")); notify(); playSound("Tink")
-        default: toast(m.message.isEmpty ? m.tool : "\(m.tool): \(m.message)")
+        case "waiting": toast(L("\(Self.label(m)) seni bekliyor", "\(Self.label(m)) is waiting for you")); notify(); playSound("Tink")
+        default: toast(m.message.isEmpty ? Self.label(m) : "\(Self.label(m)): \(m.message)")
         }
+    }
+    /// "Araç · proje/sohbet adı" (ad tek satıra sığacak kadar kısaltılır).
+    static func label(_ m: BridgeMsg) -> String {
+        var n = m.name.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        if n.count > 28 { n = String(n.prefix(27)) + "…" }
+        return n.isEmpty ? m.tool : "\(m.tool) · \(n)"
     }
     func addRequest(_ m: BridgeMsg, _ box: DecisionBox) {
         clipOpen = false
-        Log.w("izin isteği: \(m.tool) \(m.title) \(m.message)"); requests.append(AIRequest(tool: m.tool, title: m.title, detail: m.message, box: box))
+        Log.w("izin isteği: \(m.tool) \(m.title) \(m.message)"); requests.append(AIRequest(tool: m.tool, title: m.title, detail: m.message, name: m.name.count > 20 ? String(m.name.prefix(19)) + "…" : m.name, box: box))
         notify(); playSound("Tink")
     }
     func answer(_ r: AIRequest, allow: Bool) {   // yalnızca kullanıcı tıklamasıyla

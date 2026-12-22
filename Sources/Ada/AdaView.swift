@@ -166,7 +166,7 @@ struct AdaView: View {
                     .padding(.top, notch.height + 46 + 6)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             } else if let t = state.toastText {
-                Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                Text(t).font(.system(size: 12, weight: .medium)).foregroundStyle(.white).lineLimit(1).fixedSize()
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Color.black, in: Capsule())
                     .overlay(Capsule().stroke(theme.colors[0].opacity(0.6), lineWidth: 1))
@@ -266,7 +266,7 @@ struct RequestPill: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(r.tool) · \(L("izin isteği", "permission request"))\(r.title.isEmpty ? "" : ": " + r.title)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text("\(r.tool)\(r.name.isEmpty ? "" : " · " + r.name) · \(L("izin isteği", "permission request"))\(r.title.isEmpty ? "" : ": " + r.title)").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 if more > 0 { Text("+\(more)").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6)) }
             }

@@ -351,8 +351,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await MainActor.run { self?.applyMenuEnd(end) }
         }
     }
+    var axWarned = false
     func applyMenuEnd(_ end: CGFloat?) {
         lastMenuEnd = end
+        let trusted = AXIsProcessTrusted()
+        Log.w("menü ölçümü: izin=\(trusted) menüSonu=\(end.map { Int($0) } ?? -1) ada=\(Int(Geo.iconsW(notch, state.closedKeys.count, stats: 0))) orta=\(Int(screen().frame.midX))")
+        if !trusted, !axWarned { axWarned = true; state.toast(L("Menü çakışması için Erişilebilirlik izni gerekli (Ayarlar → Gizlilik)", "Accessibility permission needed to avoid the app menu (System Settings → Privacy)")) }
         let s = screen()
         var limit: Int? = nil
         if let end, notch.height > 0 {

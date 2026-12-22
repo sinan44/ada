@@ -10,13 +10,14 @@ enum BridgePath {
 }
 
 struct BridgeMsg {
-    var tool = "", event = "", title = "", message = "", session = ""
+    var tool = "", event = "", title = "", message = "", session = "", name = ""
     init(_ d: [String: Any]) {
         tool = d["tool"] as? String ?? "Yapay zekâ"
         event = d["event"] as? String ?? "info"
         title = d["title"] as? String ?? ""
         message = d["message"] as? String ?? ""
         session = d["session"] as? String ?? ""
+        name = d["name"] as? String ?? ""
     }
 }
 
@@ -128,7 +129,27 @@ enum BridgeClient {
     static func notify(_ a: [String]) {
         func opt(_ k: String) -> String? { a.firstIndex(of: k).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
         _ = send(["tool": opt("--tool") ?? "Yapay zekâ", "event": opt("--event") ?? "info",
-                  "message": opt("--message") ?? "", "session": opt("--session") ?? ""])
+                  "message": opt("--message") ?? "", "session": opt("--session") ?? "",
+                  "name": opt("--name") ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath).lastPathComponent])
+    }
+
+    /// Oturum adı: kayıt dosyasındaki (transcript) son oturum başlığı; yoksa çalışma klasörünün adı.
+    static func claudeSessionName(_ j: [String: Any]) -> String {
+        if let tp = j["transcript_path"] as? String, let h = FileHandle(forReadingAtPath: tp) {
+            defer { try? h.close() }
+            let size = (try? h.seekToEnd()) ?? 0
+            try? h.seek(toOffset: size > 400_000 ? size - 400_000 : 0)
+            if let d = try? h.readToEnd(), let t = String(data: d, encoding: .utf8) {
+                for key in ["\"customTitle\":\"", "\"agentName\":\""] {
+                    if let r = t.range(of: key, options: .backwards) {
+                        let rest = t[r.upperBound...]
+                        if let e = rest.firstIndex(of: "\""), e > rest.startIndex { return String(rest[..<e]) }
+                    }
+                }
+            }
+        }
+        if let cwd = j["cwd"] as? String, !cwd.isEmpty { return URL(fileURLWithPath: cwd).lastPathComponent }
+        return ""
     }
 
     /// `Ada hook claude`: Claude Code hook girdisi stdin'den gelir. Hata olursa sessizce çıkar (Claude Code'u asla engellemez).
@@ -138,12 +159,13 @@ enum BridgeClient {
         let ev = j["hook_event_name"] as? String ?? ""
         let sid = j["session_id"] as? String ?? ""
         let tool = "Claude Code"
+        let name = claudeSessionName(j)
         switch ev {
-        case "UserPromptSubmit": _ = send(["tool": tool, "event": "start", "session": sid])
-        case "Stop": _ = send(["tool": tool, "event": "done", "session": sid])
+        case "UserPromptSubmit": _ = send(["tool": tool, "event": "start", "session": sid, "name": name])
+        case "Stop": _ = send(["tool": tool, "event": "done", "session": sid, "name": name])
         case "Notification":
             if (j["notification_type"] as? String) == "idle_prompt" {
-                _ = send(["tool": tool, "event": "waiting", "message": j["message"] as? String ?? "", "session": sid])
+                _ = send(["tool": tool, "event": "waiting", "message": j["message"] as? String ?? "", "session": sid, "name": name])
             }
         case "PermissionRequest":
             let tn = j["tool_name"] as? String ?? "?"
@@ -151,7 +173,7 @@ enum BridgeClient {
             var detail = (ti["command"] ?? ti["file_path"] ?? ti["url"] ?? ti["pattern"] ?? ti["description"]) as? String ?? ""
             if detail.isEmpty, let d = try? JSONSerialization.data(withJSONObject: ti), let s = String(data: d, encoding: .utf8) { detail = s }
             detail = String(detail.replacingOccurrences(of: "\n", with: " ").prefix(160))
-            guard let r = send(["tool": tool, "event": "permission", "title": tn, "message": detail, "session": sid], wait: 600),
+            guard let r = send(["tool": tool, "event": "permission", "title": tn, "message": detail, "session": sid, "name": name], wait: 600),
                   let d = r.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                   let dec = o["decision"] as? String else { return }   // Ada yok / iptal → normal izin penceresi
             var decision: [String: Any] = ["behavior": dec == "allow" ? "allow" : "deny"]
