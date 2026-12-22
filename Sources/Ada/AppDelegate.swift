@@ -329,7 +329,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         let pid = app.processIdentifier
         Task.detached(priority: .utility) { [weak self] in
-            var end: CGFloat?
+            var end: CGFloat?, desc = [String]()
+            let hasNotch = await MainActor.run { (self?.notch.height ?? 0) > 0 }
+            let notchLeft = await MainActor.run { self?.screen().frame.midX ?? 0 } - (await MainActor.run { self?.notch.width ?? 0 }) / 2
             if AXIsProcessTrusted() {
                 let el = AXUIElementCreateApplication(pid)
                 AXUIElementSetMessagingTimeout(el, 0.4)
@@ -343,12 +345,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                   AXUIElementCopyAttributeValue(k, kAXSizeAttribute as CFString, &sv) == .success else { continue }
                             var pt = CGPoint.zero, sz = CGSize.zero
                             AXValueGetValue(pv as! AXValue, .cgPoint, &pt); AXValueGetValue(sv as! AXValue, .cgSize, &sz)
-                            if sz.width > 0 { end = max(end ?? 0, pt.x + sz.width) }
+                            desc.append("\(Int(pt.x))-\(Int(pt.x + sz.width))")
+                            if sz.width > 0, (pt.x < notchLeft - 4 || !hasNotch) { end = max(end ?? 0, pt.x + sz.width) }   // çentiğin altına taşan (gizli) öğeler sayılmaz
                         }
                     }
                 }
             }
-            await MainActor.run { self?.applyMenuEnd(end) }
+            let dd = desc.joined(separator: " "), nm = app.localizedName ?? "?"
+            await MainActor.run { Log.w("menü öğeleri [\(nm)]: \(dd)"); self?.applyMenuEnd(end) }
         }
     }
     var axWarned = false
@@ -359,7 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !trusted, !axWarned { axWarned = true; state.toast(L("Menü çakışması için Erişilebilirlik izni gerekli (Ayarlar → Gizlilik)", "Accessibility permission needed to avoid the app menu (System Settings → Privacy)")) }
         let s = screen()
         var limit: Int? = nil
-        if let end, notch.height > 0 {
+        if let end {
             let maxW = 2 * (s.frame.midX - end - 10)
             let n = state.closedKeys.count
             if Geo.iconsW(notch, n, stats: 0) > maxW {
