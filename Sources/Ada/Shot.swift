@@ -28,7 +28,8 @@ enum Prefs {
 
 @MainActor
 final class Dictation: ObservableObject {
-    @Published var listening = false
+    @Published var listening = false { didSet { Dictation.anyListening = listening } }
+    nonisolated(unsafe) static var anyListening = false
     @Published var error: String?
     private let engine = AVAudioEngine()
     private var req: SFSpeechAudioBufferRecognitionRequest?

@@ -116,7 +116,7 @@ final class AppState: ObservableObject {
     }
     /// Öndeki uygulamanın menüsü adaya değiyorsa kapalı halde en çok kaç ikon sığar (nil = sınır yok).
     @Published var closedLimit: Int? = nil
-    /// Çentiksiz ekranda kapalı ada menüye / durum simgelerine değecekse: ekranın en üstünde 3 pt'lik ince çizgi (hover'da tam açılır).
+    /// Çentiksiz ekranda kapalı ada menüye / durum simgelerine değecekse: ekranın en üstünde 7 pt'lik çizgi (hover'da tam açılır).
     @Published var closedThin = false
     func showClosed(_ id: String) -> Bool { guard let l = closedLimit else { return true }; return (closedKeys.firstIndex(of: id) ?? 0) < l }
     var closedIconCount: Int { min(closedKeys.count, closedLimit ?? .max) }
@@ -124,7 +124,7 @@ final class AppState: ObservableObject {
     func geoSize(_ m: Mode, notch: CGSize, clip: Bool = false) -> CGSize {
         let big = m == .expanded
         let sz = Geo.size(m, notch: notch, count: big ? iconCount : closedIconCount, stats: big ? statsCount : closedStatsCount, clip: clip)
-        return (closedThin && !big) ? CGSize(width: sz.width, height: 3) : sz
+        return (closedThin && !big) ? CGSize(width: sz.width, height: 7) : sz
     }
     @Published var notifying = false
     @Published var clipOpen = false

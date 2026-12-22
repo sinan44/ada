@@ -72,6 +72,7 @@ struct AdaView: View {
         let theme = state.theme
         let sz = state.geoSize(m, notch: notch, clip: state.clipOpen)
         let big = m == .expanded
+        let thin = state.closedThin && !big
         let sc: CGFloat = big ? 1.0 : 0.8
         let ic: CGFloat = 22 * sc
         VStack(spacing: 0) {
@@ -134,6 +135,7 @@ struct AdaView: View {
                     }
                 }
                 .frame(height: 34)
+                .opacity(thin ? 0 : 1)   // ince çizgide ikon hiç çizilmez
                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { state.stripFrame = $0 }
             }
             .frame(width: sz.width, height: sz.height, alignment: .center)
@@ -145,7 +147,7 @@ struct AdaView: View {
             .background {
                 ZStack {
                     Color.black
-                    LinearGradient(colors: theme.colors.map { $0.opacity(0.28) }, startPoint: .leading, endPoint: .trailing)
+                    LinearGradient(colors: theme.colors.map { $0.opacity(thin ? 1 : 0.28) }, startPoint: .leading, endPoint: .trailing)
                 }
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: theme.colors, startPoint: .leading, endPoint: .trailing).frame(height: 2.5)

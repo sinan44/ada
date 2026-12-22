@@ -535,8 +535,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.w("bilgi ipucu: \(p.frame)")
     }
 
+    var autoCloseTask: Task<Void, Never>?
+    /// Panel açıkken fare ada/panel üstünde değilse ~1,2 sn sonra kapanır. Yazı yazarken, dikte, sürükleme ve dosya seçici açıkken kapanmaz.
+    func userBusy() -> Bool {
+        if NSEvent.pressedMouseButtons != 0 || Dictation.anyListening { return true }
+        if NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { return true }
+        if panel.isKeyWindow, let t = panel.firstResponder as? NSTextView, t.isEditable { return true }
+        return false
+    }
+    func armAutoClose() {
+        guard state.clipOpen, autoCloseTask == nil else { return }
+        autoCloseTask = Task { @MainActor in
+            defer { self.autoCloseTask = nil }
+            try? await Task.sleep(for: .milliseconds(1200))
+            while !Task.isCancelled, self.state.clipOpen {
+                if self.islandInside() || self.mouseInside() { return }   // fare geri geldi: süre sıfırlanır
+                if self.userBusy() { try? await Task.sleep(for: .milliseconds(500)); continue }
+                self.state.clipOpen = false   // "Sabit açık"ta ada geniş kalır (mode: pinned)
+                if !self.state.pinned { self.state.hovering = false }
+                self.panel.ignoresMouseEvents = !self.mouseInside()
+                return
+            }
+        }
+    }
+
     func mouseMoved() {
         if fullScreenHidden { return }
+        if state.clipOpen {
+            if islandInside() { autoCloseTask?.cancel(); autoCloseTask = nil } else { armAutoClose() }
+        }
         let inside = islandInside()
         let onInfo = inside && (infoRect()?.contains(NSEvent.mouseLocation) ?? false)
         if onInfo != state.infoHover { state.infoHover = onInfo }
